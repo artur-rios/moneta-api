@@ -5,6 +5,7 @@ using ArturRios.Moneta.Infrastructure.Configuration;
 using ArturRios.Moneta.Infrastructure.Registration;
 using ArturRios.Moneta.Query.Registration;
 using ArturRios.Moneta.WebApi.Configuration;
+using ArturRios.Moneta.WebApi.Documentation;
 using ArturRios.Moneta.WebApi.Metrics;
 using ArturRios.Moneta.WebApi.Security;
 using ArturRios.Moneta.WebApi.RateLimiting;
@@ -30,7 +31,7 @@ public class Startup : WebApiStartup
 
     private ServerSettings? _settings;
 
-    public Startup(string[] args) : base(args)
+    public Startup(string[] args) : base(args, options => options.Swagger.ConfigureGenerator = SwaggerConfiguration.Configure)
     {
         // Serilog alone writes the log. The host's default providers (a plain-text console among them) are removed
         // rather than doubled; a provider registered on purpose, such as a test's recorder, still receives every event
@@ -76,6 +77,10 @@ public class Startup : WebApiStartup
         }
 
         _settings = settings;
+
+        // The version /swagger/v1/swagger.json is written in: the middleware's option, not the generator's. Harmless
+        // where Util.WebApi serves no Swagger.
+        builder.Services.ConfigureSwagger(SwaggerConfiguration.ConfigureEndpoint);
 
         var metrics = new MetricsOptions(settings.MetricsPort);
 
