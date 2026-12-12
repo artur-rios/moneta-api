@@ -78,10 +78,10 @@ public class ProgramTests(FunctionalFixture fixture) : FunctionalTest(fixture)
         using var host = StartServer();
 
         // Act
-        var response = host.Client.GetAsync("/no-such-route", Token).GetAwaiter().GetResult();
+        var response = host.Client.GetAsync("/healthcheck", Token).GetAwaiter().GetResult();
 
         // Assert
-        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
     }
 
     [FunctionalFact]

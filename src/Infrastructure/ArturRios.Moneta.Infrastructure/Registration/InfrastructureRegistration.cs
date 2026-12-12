@@ -1,4 +1,5 @@
 using ArturRios.Billing.Stripe.Gateway;
+using ArturRios.Jwt;
 using ArturRios.Moneta.Infrastructure.Configuration;
 using ArturRios.Moneta.Infrastructure.Health;
 using ArturRios.Moneta.Infrastructure.Heimdall;
@@ -44,6 +45,15 @@ public static class InfrastructureRegistration
             })
             .ConfigurePrimaryHttpMessageHandler(() => OutboundHttp.CreateHandler(settings.OutboundHttp))
             .RemoveAllLoggers();
+
+        // Heimdall's signing keys, fetched by their own client: HeimdallJwks bounds the fetch and the key set itself.
+        services.AddHttpClient(HeimdallJwks.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => OutboundHttp.CreateHandler(settings.OutboundHttp))
+            .RemoveAllLoggers();
+        services.AddSingleton(provider => new JwtHandler(provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<HeimdallJwks>();
+        services.AddSingleton<IHeimdallTokenReader, HeimdallTokenReader>();
+        services.AddSingleton(settings.CustomerSessions);
 
         services.AddHttpClient<IHermesClient, HermesClient>(client =>
             {

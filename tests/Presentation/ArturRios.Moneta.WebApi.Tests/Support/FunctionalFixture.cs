@@ -61,6 +61,7 @@ public sealed class FunctionalFixture : IAsyncLifetime
             ["MONETA_HEIMDALL_TOKEN_AUDIENCE"] = "heimdall-functional-tests-persons",
             ["MONETA_HEIMDALL_APPLICATION_ID"] = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
             ["MONETA_HEIMDALL_APPLICATION_SECRET"] = "functional-tests-application-secret",
+            ["MONETA_CUSTOMER_SESSION_SIGNING_KEY"] = "functional-tests-customer-session-signing-key",
             ["MONETA_HERMES_BASE_URL"] = Hermes.BaseUrl.ToString(),
             ["MONETA_HERMES_API_KEY"] = "functional-tests-hermes-api-key",
             ["MONETA_EMAIL_FROM_ADDRESS"] = "billing@moneta.functional.test",

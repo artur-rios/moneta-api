@@ -94,6 +94,7 @@ public class ServerSettingsTests
             "MONETA_HEIMDALL_TOKEN_AUDIENCE is not set",
             "MONETA_HEIMDALL_APPLICATION_ID is not set",
             "MONETA_HEIMDALL_APPLICATION_SECRET is not set",
+            "MONETA_CUSTOMER_SESSION_SIGNING_KEY is not set",
             "MONETA_HERMES_BASE_URL is not set",
             "MONETA_HERMES_API_KEY is not set",
             "MONETA_EMAIL_FROM_ADDRESS is not set",
@@ -219,5 +220,30 @@ public class ServerSettingsTests
 
         // Assert
         Assert.Equal("MONETA_EMAIL_FROM_ADDRESS is not one e-mail address", Assert.Single(settings.Problems));
+    }
+
+    [UnitFact]
+    public void GivenTheCustomerSessionKeyAlone_WhenRead_ThenTheLinkAndIdleTimesAreTheDocumentedOnes()
+    {
+        // Act
+        var sessions = TestSettings.Read(TestSettings.Valid()).CustomerSessions;
+
+        // Assert
+        Assert.Equal(TestSettings.CustomerSessionSigningKey, sessions.SigningKey);
+        Assert.Null(sessions.PreviousSigningKey);
+        Assert.Equal(TimeSpan.FromMinutes(15), sessions.LinkLifetime);
+        Assert.Equal(TimeSpan.FromMinutes(30), sessions.IdleTimeout);
+    }
+
+    [UnitFact]
+    public void GivenAShortCustomerSessionKey_WhenRead_ThenItIsAProblemWithoutTheValue()
+    {
+        // Act
+        var settings = TestSettings.Read(TestSettings.ValidWith("MONETA_CUSTOMER_SESSION_SIGNING_KEY", "too-short"));
+
+        // Assert
+        var problem = Assert.Single(settings.Problems);
+        Assert.StartsWith("MONETA_CUSTOMER_SESSION_SIGNING_KEY must be at least 32 characters", problem);
+        Assert.DoesNotContain("too-short", problem);
     }
 }

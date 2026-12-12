@@ -16,6 +16,10 @@ public static class TestSettings
     public const string HeimdallApplicationId = "1b2c3d4e-5f60-4718-9a0b-c1d2e3f4a5b6";
     public const string HeimdallApplicationSecret = "unit-tests-heimdall-application-secret";
     public const string HermesApiKey = "unit-tests-hermes-api-key";
+    public const string HeimdallJwksUrl = "http://heimdall.test/base/.well-known/jwks.json";
+    public const string HeimdallIssuer = "heimdall-unit-tests";
+    public const string HeimdallAudience = "heimdall-unit-tests-persons";
+    public const string CustomerSessionSigningKey = "unit-tests-customer-session-signing-key-0001";
 
     public static Dictionary<string, string?> Valid() => new()
     {
@@ -25,11 +29,12 @@ public static class TestSettings
         ["MONETA_DATA_DATABASETYPE"] = "PostgreSql",
         ["MONETA_HEIMDALL_BASE_URL"] = "http://heimdall.test/base",
         ["MONETA_HEIMDALL_SCOPE_ID"] = HeimdallScopeId,
-        ["MONETA_HEIMDALL_JWKS_URL"] = "http://heimdall.test/base/.well-known/jwks.json",
-        ["MONETA_HEIMDALL_TOKEN_ISSUER"] = "heimdall-unit-tests",
-        ["MONETA_HEIMDALL_TOKEN_AUDIENCE"] = "heimdall-unit-tests-persons",
+        ["MONETA_HEIMDALL_JWKS_URL"] = HeimdallJwksUrl,
+        ["MONETA_HEIMDALL_TOKEN_ISSUER"] = HeimdallIssuer,
+        ["MONETA_HEIMDALL_TOKEN_AUDIENCE"] = HeimdallAudience,
         ["MONETA_HEIMDALL_APPLICATION_ID"] = HeimdallApplicationId,
         ["MONETA_HEIMDALL_APPLICATION_SECRET"] = HeimdallApplicationSecret,
+        ["MONETA_CUSTOMER_SESSION_SIGNING_KEY"] = CustomerSessionSigningKey,
         ["MONETA_HERMES_BASE_URL"] = "http://hermes.test",
         ["MONETA_HERMES_API_KEY"] = HermesApiKey,
         ["MONETA_EMAIL_FROM_ADDRESS"] = "billing@moneta.test",

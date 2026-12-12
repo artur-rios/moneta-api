@@ -83,7 +83,7 @@ public class MetricsEndpointTests(FunctionalFixture fixture) : FunctionalTest(fi
     [FunctionalTheory]
     [InlineData("/metrics")]
     [InlineData("/internal/health")]
-    public async Task GivenMetricsOn_WhenThePrivateEndpointsAreAskedOnThePublicPort_ThenTheyAreNotThere(string path)
+    public async Task GivenMetricsOn_WhenThePrivateEndpointsAreAskedOnThePublicPort_ThenTheyAreNotServed(string path)
     {
         // Arrange
         var server = StartWithMetrics(onMetricsPort: false);
@@ -91,8 +91,9 @@ public class MetricsEndpointTests(FunctionalFixture fixture) : FunctionalTest(fi
         // Act
         var response = await server.Client.GetAsync(path, Token);
 
-        // Assert
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        // Assert: on the public port no endpoint has these paths, and a request without a token is refused before
+        // routing could say so.
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [FunctionalFact]
@@ -117,7 +118,7 @@ public class MetricsEndpointTests(FunctionalFixture fixture) : FunctionalTest(fi
         // Act
         var response = await server.Client.GetAsync("/internal/health", Token);
 
-        // Assert
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        // Assert: with metrics off the port is an ordinary one, where no endpoint has this path.
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 }

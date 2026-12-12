@@ -6,11 +6,14 @@ using ArturRios.Moneta.Infrastructure.Registration;
 using ArturRios.Moneta.Query.Registration;
 using ArturRios.Moneta.WebApi.Configuration;
 using ArturRios.Moneta.WebApi.Metrics;
+using ArturRios.Moneta.WebApi.Security;
 using ArturRios.Moneta.WebApi.RateLimiting;
 using ArturRios.Util.WebApi.Configuration;
+using ArturRios.Util.WebApi.Security.Interfaces;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Net.Http.Headers;
 using Serilog;
+using TokenAuthenticationOptions = ArturRios.Util.WebApi.Security.Configuration.AuthenticationOptions;
 
 namespace ArturRios.Moneta.WebApi;
 
@@ -69,12 +72,27 @@ public class Startup(string[] args) : WebApiStartup(args)
         builder.Services.AddMonetaMetrics(metrics);
         builder.Services.AddMonetaRateLimiting(settings.RateLimits);
 
+        AddAuthentication(builder.Services);
         AddForwardedHeaders(builder.Services, settings);
         AddCors(builder.Services, settings);
 
         Log.Information("Metrics are {Metrics}; the scheduler is {Scheduler}",
             metrics.Enabled ? $"served on port {metrics.Port}" : "off",
             settings.Scheduler.Enabled ? $"on, every {settings.Scheduler.Interval.TotalSeconds:F0} s" : "off");
+    }
+
+    /// <summary>
+    ///     Every endpoint asks for a token unless it is marked anonymous (IR-03). Util.WebApi's
+    ///     <c>AuthenticationMiddleware</c> tries each validator in turn, and each accepts its own token on its own surface
+    ///     only: API keys on the App API, Heimdall's and customer sessions' tokens on the UI API. The webhooks' endpoints
+    ///     are anonymous, and verify each notification themselves.
+    /// </summary>
+    private static void AddAuthentication(IServiceCollection services)
+    {
+        services.AddSingleton(new TokenAuthenticationOptions { EnableJwt = false });
+        services.AddSingleton<ITokenValidator, ApiKeyValidator>();
+        services.AddSingleton<ITokenValidator, HeimdallTokenValidator>();
+        services.AddSingleton<ITokenValidator, CustomerSessionValidator>();
     }
 
     /// <summary>
