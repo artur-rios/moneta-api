@@ -3,6 +3,7 @@ using ArturRios.Data.Relational.Core.DependencyInjection;
 using ArturRios.Moneta.Data.Configuration;
 using ArturRios.Moneta.Infrastructure.Configuration;
 using ArturRios.Moneta.Infrastructure.Registration;
+using ArturRios.Moneta.WebApi.RateLimiting;
 using ArturRios.Util.WebApi.Configuration;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Net.Http.Headers;
@@ -31,6 +32,10 @@ public class Startup(string[] args) : WebApiStartup(args)
     {
         var app = Build();
 
+        // After the standard pipeline, which has no slot for it. It still sees the endpoint, since the application
+        // routes ahead of every middleware it is given, and runs before the endpoint itself.
+        app.UseRateLimiter();
+
         Log.Information("Ready to serve");
 
         return app;
@@ -53,6 +58,7 @@ public class Startup(string[] args) : WebApiStartup(args)
         builder.Services.AddPostgreSqlProvider();
         builder.Services.AddDataConfigFromEnvironment<AppDbContext>(DatabaseSettings.Prefix);
         builder.Services.AddInfrastructure(settings);
+        builder.Services.AddMonetaRateLimiting(settings.RateLimits);
 
         AddForwardedHeaders(builder.Services, settings);
         AddCors(builder.Services, settings);

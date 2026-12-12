@@ -4,12 +4,15 @@ using ArturRios.Moneta.Infrastructure.Heimdall;
 using ArturRios.Moneta.Infrastructure.Hermes;
 using ArturRios.Moneta.Infrastructure.Http;
 using ArturRios.Moneta.Infrastructure.Payments;
+using ArturRios.Moneta.Infrastructure.RateLimiting;
 using ArturRios.Moneta.Infrastructure.Secrets;
 using ArturRios.Moneta.Shared.Email;
 using ArturRios.Moneta.Shared.Identity;
 using ArturRios.Moneta.Shared.Payments;
+using ArturRios.Moneta.Shared.RateLimiting;
 using ArturRios.Moneta.Shared.Secrets;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ArturRios.Moneta.Infrastructure.Registration;
 
@@ -18,6 +21,8 @@ public static class InfrastructureRegistration
     /// <summary>Registers what the infrastructure provides, from settings already checked.</summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, ServerSettings settings)
     {
+        services.TryAddSingleton(TimeProvider.System);
+
         services.AddSingleton(settings.Secrets);
         services.AddSingleton<AesGcmSecretProtector>();
         services.AddSingleton<ISecretProtector>(provider => provider.GetRequiredService<AesGcmSecretProtector>());
@@ -44,6 +49,9 @@ public static class InfrastructureRegistration
             })
             .ConfigurePrimaryHttpMessageHandler(() => OutboundHttp.CreateHandler(settings.OutboundHttp))
             .RemoveAllLoggers();
+
+        services.AddSingleton(settings.RateLimits);
+        services.AddSingleton<ITargetRateLimiter, TargetRateLimiter>();
 
         // The payment companies (IR-05): one gateway package each, referenced and registered here alone, so adding or
         // dropping a company is this line and its package reference.

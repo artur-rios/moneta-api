@@ -1,4 +1,5 @@
 using System.Net;
+using ArturRios.Moneta.Infrastructure.RateLimiting;
 
 namespace ArturRios.Moneta.Infrastructure.Configuration;
 
@@ -32,6 +33,7 @@ public sealed class ServerSettings
     public required WebhookDeliverySettings Webhooks { get; init; }
     public required IdempotencySettings Idempotency { get; init; }
     public required OutboundHttpSettings OutboundHttp { get; init; }
+    public required RateLimitSettings RateLimits { get; init; }
 
     public string LogPath { get; init; } = "logs";
     public TimeSpan LogRetention { get; init; } = TimeSpan.FromDays(DefaultLogRetentionDays);
@@ -64,6 +66,7 @@ public sealed class ServerSettings
         var webhooks = WebhookDeliverySettings.Read(settings);
         var idempotency = IdempotencySettings.Read(settings);
         var outboundHttp = OutboundHttpSettings.Read(settings);
+        var rateLimits = RateLimitSettings.Read(settings);
         var logPath = settings.Optional(LogPathVariable) ?? "logs";
         var logRetention = TimeSpan.FromDays(settings.Number(LogRetentionDaysVariable, DefaultLogRetentionDays, 1, 3650));
         var metricsPort = (int)settings.Number(MetricsPortVariable, DefaultMetricsPort, 0, 65535);
@@ -82,6 +85,7 @@ public sealed class ServerSettings
             Webhooks = webhooks,
             Idempotency = idempotency,
             OutboundHttp = outboundHttp,
+            RateLimits = rateLimits,
             LogPath = logPath,
             LogRetention = logRetention,
             MetricsPort = metricsPort,

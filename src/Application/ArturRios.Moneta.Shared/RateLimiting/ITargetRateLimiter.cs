@@ -1,0 +1,20 @@
+namespace ArturRios.Moneta.Shared.RateLimiting;
+
+/// <summary>
+///     The per-target half of the anonymous endpoints' rate limits (IR-10): requests naming the same target (a checkout,
+///     an e-mail address, an invitation code) share one budget, whatever address they come from. The per-address half
+///     is the <c>anonymous-address</c> rate-limiting policy.
+/// </summary>
+public interface ITargetRateLimiter
+{
+    /// <summary>
+    ///     Spends one request of the budget of <paramref name="target" /> within <paramref name="scope" />, such as
+    ///     <c>("customer-link", email)</c>. Returns <see langword="false" /> when the budget is spent, and the endpoint
+    ///     then answers 429.
+    /// </summary>
+    /// <remarks>Targets are compared ignoring case and surrounding white space, and are kept only as digests in memory.</remarks>
+    bool TryAcquire(string scope, string target);
+
+    /// <summary>The length of a target's window: how long a refused caller is asked to wait, at most.</summary>
+    TimeSpan Window { get; }
+}
