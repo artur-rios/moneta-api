@@ -1,10 +1,13 @@
+using ArturRios.Billing.Stripe.Gateway;
 using ArturRios.Moneta.Infrastructure.Configuration;
 using ArturRios.Moneta.Infrastructure.Heimdall;
 using ArturRios.Moneta.Infrastructure.Hermes;
 using ArturRios.Moneta.Infrastructure.Http;
+using ArturRios.Moneta.Infrastructure.Payments;
 using ArturRios.Moneta.Infrastructure.Secrets;
 using ArturRios.Moneta.Shared.Email;
 using ArturRios.Moneta.Shared.Identity;
+using ArturRios.Moneta.Shared.Payments;
 using ArturRios.Moneta.Shared.Secrets;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -41,6 +44,11 @@ public static class InfrastructureRegistration
             })
             .ConfigurePrimaryHttpMessageHandler(() => OutboundHttp.CreateHandler(settings.OutboundHttp))
             .RemoveAllLoggers();
+
+        // The payment companies (IR-05): one gateway package each, referenced and registered here alone, so adding or
+        // dropping a company is this line and its package reference.
+        services.AddStripePaymentGatewayFactory();
+        services.AddSingleton<IPaymentGatewayCatalog, PaymentGatewayCatalog>();
 
         return services;
     }
