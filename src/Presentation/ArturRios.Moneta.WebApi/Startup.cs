@@ -1,0 +1,113 @@
+using ArturRios.Data.PostgreSql;
+using ArturRios.Data.Relational.Core.DependencyInjection;
+using ArturRios.Moneta.Data.Configuration;
+using ArturRios.Moneta.Infrastructure.Configuration;
+using ArturRios.Util.WebApi.Configuration;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Net.Http.Headers;
+using Serilog;
+
+namespace ArturRios.Moneta.WebApi;
+
+/// <summary>
+///     Builds the server on Util.WebApi's standard sequence (IR-02): configuration, controllers, the invalid-model-state
+///     envelope and Swagger (in the environments that allow it), then <see cref="ConfigureServices" />, then the
+///     standard pipeline (forwarded headers, tracing, exceptions, Swagger, CORS, authentication) and the controllers.
+///     Call <see cref="CreateApplication" />, not <c>Build</c>.
+/// </summary>
+public class Startup(string[] args) : WebApiStartup(args)
+{
+    public const string CorsPolicyName = "MonetaWeb";
+
+    private ServerSettings? _settings;
+
+    /// <summary>The settings the server was built with, once <see cref="CreateApplication" /> has run.</summary>
+    public ServerSettings Settings => _settings ?? throw new InvalidOperationException("The server is not built yet.");
+
+    /// <summary>Builds the server.</summary>
+    /// <exception cref="InvalidConfigurationException">A setting is missing or wrong.</exception>
+    public WebApplication CreateApplication()
+    {
+        var app = Build();
+
+        Log.Information("Ready to serve");
+
+        return app;
+    }
+
+    protected override void ConfigureServices(WebApplicationBuilder builder)
+    {
+        var settings = ServerSettings.FromEnvironment();
+
+        if (!settings.IsValid)
+        {
+            Log.Error("The configuration is invalid; the server will not start: {Problems}", settings.Problems);
+
+            throw new InvalidConfigurationException(settings.Problems);
+        }
+
+        _settings = settings;
+
+        builder.Services.AddSingleton(settings);
+        builder.Services.AddPostgreSqlProvider();
+        builder.Services.AddDataConfigFromEnvironment<AppDbContext>(DatabaseSettings.Prefix);
+
+        AddForwardedHeaders(builder.Services, settings);
+        AddCors(builder.Services, settings);
+    }
+
+    /// <summary>
+    ///     Believes <c>X-Forwarded-For</c> and <c>X-Forwarded-Proto</c> from <c>MONETA_TRUSTED_PROXIES</c> only. Without
+    ///     one, every caller is seen as the proxy's address, hence the warning.
+    /// </summary>
+    private static void AddForwardedHeaders(IServiceCollection services, ServerSettings settings)
+    {
+        if (settings.TrustedProxies.Count == 0 && settings.TrustedNetworks.Count == 0)
+        {
+            Log.Warning(
+                "No trusted proxy is configured ({Variable}); behind a reverse proxy every caller will be rate " +
+                "limited and logged under the proxy's address", ServerSettings.TrustedProxiesVariable);
+        }
+
+        services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            options.KnownProxies.Clear();
+            options.KnownIPNetworks.Clear();
+
+            foreach (var proxy in settings.TrustedProxies)
+            {
+                options.KnownProxies.Add(proxy);
+            }
+
+            foreach (var network in settings.TrustedNetworks)
+            {
+                options.KnownIPNetworks.Add(network);
+            }
+        });
+    }
+
+    /// <summary>
+    ///     Lets <c>moneta-ui</c>'s origins (<c>MONETA_CORS_ORIGINS</c>) call the API from the browser. With none
+    ///     configured no cross-origin request is allowed, rather than every one.
+    /// </summary>
+    private void AddCors(IServiceCollection services, ServerSettings settings)
+    {
+        if (settings.CorsOrigins.Count == 0)
+        {
+            Log.Warning("No web origin is configured ({Variable}); browsers will refuse every cross-origin request",
+                ServerSettings.CorsOriginsVariable);
+
+            return;
+        }
+
+        // Retry-After, so the web app can read how long a 429 asks it to wait.
+        services.AddCors(cors => cors.AddPolicy(CorsPolicyName, policy => policy
+            .WithOrigins([.. settings.CorsOrigins])
+            .AllowAnyMethod()
+            .AllowAnyHeader()
+            .WithExposedHeaders(HeaderNames.RetryAfter)));
+
+        Options.CorsPolicy = CorsPolicyName;
+    }
+}

@@ -1,0 +1,91 @@
+using Npgsql;
+using Testcontainers.PostgreSql;
+
+namespace ArturRios.Moneta.WebApi.Tests.Support;
+
+/// <summary>
+///     What every functional test shares: a real PostgreSQL in a container, migrated through the server's own
+///     <c>--migrate</c>, a temporary log directory, and the environment the server reads its settings from. Test values
+///     only; none is used anywhere else.
+/// </summary>
+public sealed class FunctionalFixture : IAsyncLifetime
+{
+    /// <summary>
+    ///     The major version yggdrasil's stacks run in production, pinned by digest. Durability is off: nothing in it
+    ///     outlives the container.
+    /// </summary>
+    private const string PostgresImage =
+        "postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f";
+
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder(PostgresImage)
+        .WithCommand("-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off")
+        .Build();
+
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), $"moneta-functional-{Guid.NewGuid():N}");
+
+    public string LogDirectory => Path.Combine(_directory, "logs");
+
+    public string ConnectionString { get; private set; } = string.Empty;
+
+    /// <summary>The settings every test starts from: the scheduler and metrics off, every required setting set.</summary>
+    public IReadOnlyDictionary<string, string?> Environment { get; private set; } = new Dictionary<string, string?>();
+
+    public async ValueTask InitializeAsync()
+    {
+        Directory.CreateDirectory(_directory);
+
+        await _postgres.StartAsync();
+
+        ConnectionString = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Database = "moneta" }
+            .ConnectionString;
+
+        Environment = new Dictionary<string, string?>
+        {
+            ["MONETA_DATA_CONNECTIONSTRING"] = ConnectionString,
+            ["MONETA_DATA_DATABASETYPE"] = "PostgreSql",
+            ["MONETA_UI_BASE_URL"] = "https://moneta.functional.test/",
+            ["MONETA_API_PUBLIC_URL"] = "https://moneta-api.functional.test/",
+            ["MONETA_SCHEDULER_ENABLED"] = "false",
+            ["MONETA_METRICS_PORT"] = "0",
+            ["MONETA_LOG_PATH"] = LogDirectory
+        };
+
+        foreach (var (name, value) in Environment)
+        {
+            System.Environment.SetEnvironmentVariable(name, value);
+        }
+
+        var output = new StringWriter();
+        var error = new StringWriter();
+
+        if (Program.Run([Program.MigrateFlag], output, error) != 0)
+        {
+            throw new InvalidOperationException($"The migrations failed: {error}");
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var name in Environment.Keys)
+        {
+            System.Environment.SetEnvironmentVariable(name, null);
+        }
+
+        await _postgres.DisposeAsync();
+
+        if (Directory.Exists(_directory))
+        {
+            Directory.Delete(_directory, recursive: true);
+        }
+    }
+}
+
+[CollectionDefinition(Name)]
+public sealed class FunctionalCollection : ICollectionFixture<FunctionalFixture>
+{
+    /// <summary>
+    ///     One collection, so the tests run one after another: they share the process environment the server reads its
+    ///     settings from.
+    /// </summary>
+    public const string Name = "Functional";
+}
