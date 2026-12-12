@@ -5,8 +5,10 @@
 # run them on your own machine too.
 #
 # One catalog entry, the API (`moneta-api`: checks test, docker and check; IR-13 of moneta-docs' Operations &
-# Infrastructure Document). The copy of the OpenAPI document into moneta-docs (IR-20) is added with the `moneta`
-# system (IR-26), which brings moneta-docs into the catalog: a sync may only name a repository of the catalog.
+# Infrastructure Document), an application of the `moneta` system (IR-26), deployed to development, homologation
+# and production by yggdrasil's stacks/moneta-api.yml and stacks/moneta-api.proxy.yml. The `sync` at the end copies
+# the OpenAPI document into moneta-docs (IR-20). A sync may only name a repository of the catalog, so this file
+# needs yggdrasil's `moneta` system merged first.
 #
 # Check it where the catalog is, in the yggdrasil checkout:
 #   python3 scripts/pipeline_config.py describe moneta-api <this repository's checkout>
@@ -41,3 +43,12 @@ checks:
   check:                                 # the committed OpenAPI document is current (ci/check.sh, scripts/openapi.py --check)
     image: mcr.microsoft.com/dotnet/sdk:10.0.404@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d
     run: ci/check.sh
+
+# What moneta-docs shows of this repository (IR-20). On a push to main whose checks passed, the pipeline copies the
+# committed OpenAPI document into moneta-docs and pushes the commit straight to its main (moneta-docs deploys from
+# main and is under basic rules), so its API reference stays current without a pull request. The `to` belongs to the
+# sync: an edit made there by hand is overwritten by the next one, so change the document here (scripts/openapi.py).
+sync:
+  repository: moneta-docs                # a repository of the catalog, never this one
+  paths:
+    - { from: docs/openapi/moneta.json, to: static/api/openapi/moneta.json }
