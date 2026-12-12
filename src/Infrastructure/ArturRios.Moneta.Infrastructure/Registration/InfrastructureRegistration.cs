@@ -1,5 +1,6 @@
 using ArturRios.Billing.Stripe.Gateway;
 using ArturRios.Moneta.Infrastructure.Configuration;
+using ArturRios.Moneta.Infrastructure.Health;
 using ArturRios.Moneta.Infrastructure.Heimdall;
 using ArturRios.Moneta.Infrastructure.Hermes;
 using ArturRios.Moneta.Infrastructure.Http;
@@ -8,6 +9,7 @@ using ArturRios.Moneta.Infrastructure.RateLimiting;
 using ArturRios.Moneta.Infrastructure.Scheduling;
 using ArturRios.Moneta.Infrastructure.Secrets;
 using ArturRios.Moneta.Shared.Email;
+using ArturRios.Moneta.Shared.Health;
 using ArturRios.Moneta.Shared.Identity;
 using ArturRios.Moneta.Shared.Payments;
 using ArturRios.Moneta.Shared.RateLimiting;
@@ -58,6 +60,13 @@ public static class InfrastructureRegistration
         services.AddSingleton<SchedulerState>();
         services.AddSingleton<SchedulerPass>();
         services.AddHostedService<SchedulerService>();
+
+        // The health checks, in the order the reports list them (§5.2).
+        services.AddScoped<IServiceHealthCheck, DatabaseHealthCheck>();
+        services.AddScoped<IServiceHealthCheck, SecretsHealthCheck>();
+        services.AddScoped<IServiceHealthCheck, HeimdallHealthCheck>();
+        services.AddScoped<IServiceHealthCheck, HermesHealthCheck>();
+        services.AddScoped<IServiceHealthCheck, SchedulerHealthCheck>();
 
         // The payment companies (IR-05): one gateway package each, referenced and registered here alone, so adding or
         // dropping a company is this line and its package reference.

@@ -10,11 +10,20 @@ namespace ArturRios.Moneta.WebApi.Tests.Support;
 ///     plus whatever a test sets in <see cref="Env" />, and undoes both when the test ends.
 /// </summary>
 [Collection(FunctionalCollection.Name)]
-public abstract class FunctionalTest(FunctionalFixture fixture) : IDisposable
+public abstract class FunctionalTest : IDisposable
 {
     private readonly List<IDisposable> _hosts = [];
 
-    protected FunctionalFixture Fixture { get; } = fixture;
+    protected FunctionalTest(FunctionalFixture fixture)
+    {
+        Fixture = fixture;
+
+        // Each test starts with outside services that answer 200 and have seen nothing.
+        fixture.Heimdall.Reset();
+        fixture.Hermes.Reset();
+    }
+
+    protected FunctionalFixture Fixture { get; }
 
     /// <summary>Settings for the next server this test starts; restored when the test ends.</summary>
     protected EnvironmentVariableScope Env { get; } = new();

@@ -3,6 +3,9 @@ using ArturRios.Data.Relational.Core.DependencyInjection;
 using ArturRios.Moneta.Data.Configuration;
 using ArturRios.Moneta.Infrastructure.Configuration;
 using ArturRios.Moneta.Infrastructure.Registration;
+using ArturRios.Moneta.Query.Registration;
+using ArturRios.Moneta.WebApi.Configuration;
+using ArturRios.Moneta.WebApi.Metrics;
 using ArturRios.Moneta.WebApi.RateLimiting;
 using ArturRios.Util.WebApi.Configuration;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -54,14 +57,24 @@ public class Startup(string[] args) : WebApiStartup(args)
 
         _settings = settings;
 
+        var metrics = new MetricsOptions(settings.MetricsPort);
+
         builder.Services.AddSingleton(settings);
+        builder.Services.AddSingleton<IStartupFilter>(new EdgePipeline(metrics));
         builder.Services.AddPostgreSqlProvider();
         builder.Services.AddDataConfigFromEnvironment<AppDbContext>(DatabaseSettings.Prefix);
+        builder.Services.AddQueryHandlers();
         builder.Services.AddInfrastructure(settings);
+        builder.Services.AddSingleton<InternalHealthEndpoint.Reports>();
+        builder.Services.AddMonetaMetrics(metrics);
         builder.Services.AddMonetaRateLimiting(settings.RateLimits);
 
         AddForwardedHeaders(builder.Services, settings);
         AddCors(builder.Services, settings);
+
+        Log.Information("Metrics are {Metrics}; the scheduler is {Scheduler}",
+            metrics.Enabled ? $"served on port {metrics.Port}" : "off",
+            settings.Scheduler.Enabled ? $"on, every {settings.Scheduler.Interval.TotalSeconds:F0} s" : "off");
     }
 
     /// <summary>

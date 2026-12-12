@@ -5,7 +5,7 @@ namespace ArturRios.Moneta.WebApi.Tests.Support;
 
 /// <summary>
 ///     What every functional test shares: a real PostgreSQL in a container, migrated through the server's own
-///     <c>--migrate</c>, a temporary log directory, and the environment the server reads its settings from. Test values
+///     <c>--migrate</c>, fake Heimdall and Hermes on local ports, a temporary log directory, and the environment the server reads its settings from. Test values
 ///     only; none is used anywhere else.
 /// </summary>
 public sealed class FunctionalFixture : IAsyncLifetime
@@ -26,6 +26,10 @@ public sealed class FunctionalFixture : IAsyncLifetime
 
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"moneta-functional-{Guid.NewGuid():N}");
 
+    public FakeService Heimdall { get; } = new();
+
+    public FakeService Hermes { get; } = new();
+
     public string LogDirectory => Path.Combine(_directory, "logs");
 
     public string ConnectionString { get; private set; } = string.Empty;
@@ -38,6 +42,8 @@ public sealed class FunctionalFixture : IAsyncLifetime
         Directory.CreateDirectory(_directory);
 
         await _postgres.StartAsync();
+        await Heimdall.StartAsync();
+        await Hermes.StartAsync();
 
         ConnectionString = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Database = "moneta" }
             .ConnectionString;
@@ -48,14 +54,14 @@ public sealed class FunctionalFixture : IAsyncLifetime
             ["MONETA_DATA_DATABASETYPE"] = "PostgreSql",
             ["MONETA_SECRETS_KEY"] = SecretsKey,
             ["MONETA_SECRETS_KEY_VERSION"] = "1",
-            ["MONETA_HEIMDALL_BASE_URL"] = "http://heimdall.functional.test/",
+            ["MONETA_HEIMDALL_BASE_URL"] = Heimdall.BaseUrl.ToString(),
             ["MONETA_HEIMDALL_SCOPE_ID"] = "5f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0",
             ["MONETA_HEIMDALL_JWKS_URL"] = "http://heimdall.functional.test/.well-known/jwks.json",
             ["MONETA_HEIMDALL_TOKEN_ISSUER"] = "heimdall-functional-tests",
             ["MONETA_HEIMDALL_TOKEN_AUDIENCE"] = "heimdall-functional-tests-persons",
             ["MONETA_HEIMDALL_APPLICATION_ID"] = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
             ["MONETA_HEIMDALL_APPLICATION_SECRET"] = "functional-tests-application-secret",
-            ["MONETA_HERMES_BASE_URL"] = "http://hermes.functional.test/",
+            ["MONETA_HERMES_BASE_URL"] = Hermes.BaseUrl.ToString(),
             ["MONETA_HERMES_API_KEY"] = "functional-tests-hermes-api-key",
             ["MONETA_EMAIL_FROM_ADDRESS"] = "billing@moneta.functional.test",
             ["MONETA_UI_BASE_URL"] = "https://moneta.functional.test/",
@@ -86,6 +92,8 @@ public sealed class FunctionalFixture : IAsyncLifetime
             System.Environment.SetEnvironmentVariable(name, null);
         }
 
+        await Heimdall.DisposeAsync();
+        await Hermes.DisposeAsync();
         await _postgres.DisposeAsync();
 
         if (Directory.Exists(_directory))

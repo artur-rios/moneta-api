@@ -5,6 +5,9 @@ public sealed class SchedulerState(TimeProvider clock)
 {
     private long _lastRunTicks = -1;
 
+    /// <summary>When the server started, which stands for the last pass until the first ends.</summary>
+    public DateTimeOffset StartedAt { get; } = clock.GetUtcNow();
+
     /// <summary>When the last pass ended, or <see langword="null" /> before the first.</summary>
     public DateTimeOffset? LastRunAt
     {

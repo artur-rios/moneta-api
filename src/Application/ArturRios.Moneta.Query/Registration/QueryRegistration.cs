@@ -1,0 +1,20 @@
+using ArturRios.Mediator.Query;
+using ArturRios.Mediator.Query.Interfaces;
+using ArturRios.Moneta.Query.Handlers;
+using ArturRios.Moneta.Query.Input;
+using ArturRios.Moneta.Query.Output;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ArturRios.Moneta.Query.Registration;
+
+public static class QueryRegistration
+{
+    /// <summary>Registers the query mediator and the query handlers; each use case adds its own.</summary>
+    public static IServiceCollection AddQueryHandlers(this IServiceCollection services)
+    {
+        services.AddScoped<QueryMediator>();
+        services.AddScoped<IQueryHandlerAsync<GetHealthReportQuery, HealthReportQueryOutput>, GetHealthReportQueryHandler>();
+
+        return services;
+    }
+}
