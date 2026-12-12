@@ -5,8 +5,17 @@ namespace ArturRios.Moneta.Infrastructure.Tests.Support;
 /// <summary>A complete, valid set of settings, with obvious test values, to take away from or add to.</summary>
 public static class TestSettings
 {
+    /// <summary>A 256-bit key in base64, for tests only.</summary>
+    public static readonly string SecretsKey = Convert.ToBase64String(Enumerable.Range(1, 32).Select(i => (byte)i).ToArray());
+
+    /// <summary>Another 256-bit key, the one a rotation moves away from.</summary>
+    public static readonly string PreviousSecretsKey =
+        Convert.ToBase64String(Enumerable.Range(101, 32).Select(i => (byte)i).ToArray());
+
     public static Dictionary<string, string?> Valid() => new()
     {
+        ["MONETA_SECRETS_KEY"] = SecretsKey,
+        ["MONETA_SECRETS_KEY_VERSION"] = "2",
         ["MONETA_DATA_CONNECTIONSTRING"] = "Host=localhost;Database=moneta;Username=moneta;Password=unit-tests",
         ["MONETA_DATA_DATABASETYPE"] = "PostgreSql",
         ["MONETA_UI_BASE_URL"] = "https://moneta.test/",

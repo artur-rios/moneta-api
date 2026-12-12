@@ -23,6 +23,7 @@ public sealed class ServerSettings
     public const int DefaultLogRetentionDays = 30;
 
     public required DatabaseSettings Database { get; init; }
+    public required SecretsSettings Secrets { get; init; }
     public required PublicAddressSettings PublicAddresses { get; init; }
     public required SchedulerSettings Scheduler { get; init; }
     public required BillingTimingSettings BillingTiming { get; init; }
@@ -52,6 +53,7 @@ public sealed class ServerSettings
     public static ServerSettings Read(SettingsReader settings)
     {
         var database = DatabaseSettings.Read(settings);
+        var secrets = SecretsSettings.Read(settings);
         var addresses = PublicAddressSettings.Read(settings);
         var scheduler = SchedulerSettings.Read(settings);
         var billingTiming = BillingTimingSettings.Read(settings);
@@ -67,6 +69,7 @@ public sealed class ServerSettings
         return new ServerSettings
         {
             Database = database,
+            Secrets = secrets,
             PublicAddresses = addresses,
             Scheduler = scheduler,
             BillingTiming = billingTiming,

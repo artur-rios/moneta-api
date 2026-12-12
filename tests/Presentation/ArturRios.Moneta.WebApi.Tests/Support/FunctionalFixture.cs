@@ -10,6 +10,9 @@ namespace ArturRios.Moneta.WebApi.Tests.Support;
 /// </summary>
 public sealed class FunctionalFixture : IAsyncLifetime
 {
+    /// <summary>The master key the functional tests encrypt under: 32 bytes of 7, in base64.</summary>
+    public static readonly string SecretsKey = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
+
     /// <summary>
     ///     The major version yggdrasil's stacks run in production, pinned by digest. Durability is off: nothing in it
     ///     outlives the container.
@@ -43,6 +46,8 @@ public sealed class FunctionalFixture : IAsyncLifetime
         {
             ["MONETA_DATA_CONNECTIONSTRING"] = ConnectionString,
             ["MONETA_DATA_DATABASETYPE"] = "PostgreSql",
+            ["MONETA_SECRETS_KEY"] = SecretsKey,
+            ["MONETA_SECRETS_KEY_VERSION"] = "1",
             ["MONETA_UI_BASE_URL"] = "https://moneta.functional.test/",
             ["MONETA_API_PUBLIC_URL"] = "https://moneta-api.functional.test/",
             ["MONETA_SCHEDULER_ENABLED"] = "false",

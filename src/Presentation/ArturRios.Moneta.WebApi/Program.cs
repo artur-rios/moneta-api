@@ -1,6 +1,8 @@
 using ArturRios.Configuration.Loaders;
 using ArturRios.Moneta.Data.Configuration;
 using ArturRios.Moneta.Infrastructure.Configuration;
+using ArturRios.Moneta.Infrastructure.Secrets;
+using ArturRios.Moneta.Shared.Secrets;
 using ArturRios.Util.WebApi.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -8,10 +10,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace ArturRios.Moneta.WebApi;
 
 /// <summary>
-///     The server's entry point. Besides serving, it has two modes for operators (IR-04), each of which does its
+///     The server's entry point. Besides serving, it has three modes for operators (IR-04, IR-08), each of which does its
 ///     one thing and exits:
 ///     <list type="bullet">
 ///         <item><c>--migrate</c> applies the database migrations; the container's entrypoint runs it first.</item>
+///         <item>
+///             <c>--rotate-secrets</c> re-encrypts every stored secret under the current master key (IR-08). Exits 0
+///             when none remains under an older version, so the previous key can be retired; 1 otherwise.
+///         </item>
 ///         <item>
 ///             <c>--validate-configuration</c> checks the settings and lists every one that is missing or wrong,
 ///             by name, never by value. Exits 0 when the server would start, 1 when it would refuse to.
@@ -23,6 +29,7 @@ public class Program
 {
     public const string MigrateFlag = "--migrate";
     public const string ValidateConfigurationFlag = "--validate-configuration";
+    public const string RotateSecretsFlag = "--rotate-secrets";
 
     public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
 
@@ -31,7 +38,9 @@ public class Program
     {
         var migrate = args.Contains(MigrateFlag, StringComparer.Ordinal);
         var validate = args.Contains(ValidateConfigurationFlag, StringComparer.Ordinal);
-        var hostArgs = args.Where(arg => arg is not MigrateFlag and not ValidateConfigurationFlag).ToArray();
+        var rotate = args.Contains(RotateSecretsFlag, StringComparer.Ordinal);
+        var hostArgs = args.Where(arg => arg is not MigrateFlag and not ValidateConfigurationFlag
+            and not RotateSecretsFlag).ToArray();
 
         // Before anything reads a setting, so the .env file of the environment fills in what the process
         // environment leaves unset, in every mode alike.
@@ -45,6 +54,11 @@ public class Program
         if (migrate)
         {
             return Migrate(output, error);
+        }
+
+        if (rotate)
+        {
+            return RotateSecrets(hostArgs, output, error);
         }
 
         try
@@ -109,6 +123,48 @@ public class Program
             error.WriteLine($"Could not apply the migrations: {exception.GetType().Name}.");
 
             return 1;
+        }
+    }
+
+    /// <summary>
+    ///     Builds the server, without serving, so every stored secret set the use cases register is rotated, then
+    ///     reports the counts. Values, encrypted or not, are never written.
+    /// </summary>
+    private static int RotateSecrets(string[] hostArgs, TextWriter output, TextWriter error)
+    {
+        WebApplication app;
+
+        try
+        {
+            app = new Startup(hostArgs).CreateApplication();
+        }
+        catch (InvalidConfigurationException exception)
+        {
+            WriteProblems(error, exception.Problems);
+
+            return 1;
+        }
+
+        using (app)
+        {
+            try
+            {
+                using var scope = app.Services.CreateScope();
+                var rotation = scope.ServiceProvider.GetRequiredService<SecretRotation>();
+                var version = scope.ServiceProvider.GetRequiredService<ISecretProtector>().CurrentVersion;
+                var report = rotation.RunAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+                output.WriteLine($"Re-encrypted {report.ReEncrypted} secret(s) under key version {version}; " +
+                                 $"{report.Remaining} remain under older versions.");
+
+                return report.Remaining == 0 ? 0 : 1;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                error.WriteLine($"Could not rotate the secrets: {exception.GetType().Name}.");
+
+                return 1;
+            }
         }
     }
 

@@ -127,4 +127,33 @@ public class ProgramTests(FunctionalFixture fixture) : FunctionalTest(fixture)
         Assert.StartsWith("Could not apply the migrations:", _error.ToString());
         Assert.DoesNotContain(password, _error.ToString());
     }
+
+    [FunctionalFact]
+    public void GivenNoStoredSecret_WhenSecretsAreRotated_ThenItReportsNothingRemainsAndExitsZero()
+    {
+        // Act
+        var exitCode = Run(Program.RotateSecretsFlag);
+
+        // Assert
+        Assert.Equal(0, exitCode);
+        Assert.Equal("Re-encrypted 0 secret(s) under key version 1; 0 remain under older versions.",
+            _output.ToString().Trim());
+    }
+
+    [FunctionalFact]
+    public void GivenAnUnusableMasterKey_WhenSecretsAreRotated_ThenItExitsOneNamingItButNotItsValue()
+    {
+        // Arrange
+        const string key = "AAECAwQFBgcICQoLDA0ODw==";
+        Env.Set("MONETA_SECRETS_KEY", key);
+
+        // Act
+        var exitCode = Run(Program.RotateSecretsFlag);
+
+        // Assert
+        Assert.Equal(1, exitCode);
+        Assert.Contains("  - MONETA_SECRETS_KEY is not a 256-bit key in base64", _error.ToString());
+        Assert.DoesNotContain(key, _output + _error.ToString());
+        Assert.DoesNotContain(FunctionalFixture.SecretsKey, _output + _error.ToString());
+    }
 }

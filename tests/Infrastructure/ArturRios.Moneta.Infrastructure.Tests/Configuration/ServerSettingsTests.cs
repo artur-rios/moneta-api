@@ -85,6 +85,8 @@ public class ServerSettingsTests
         [
             "MONETA_DATA_CONNECTIONSTRING is not set",
             "MONETA_DATA_DATABASETYPE is not set",
+            "MONETA_SECRETS_KEY is not set",
+            "MONETA_SECRETS_KEY_VERSION is not set",
             "MONETA_UI_BASE_URL is not set",
             "MONETA_API_PUBLIC_URL is not set"
         ], settings.Problems);

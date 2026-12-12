@@ -2,6 +2,7 @@ using ArturRios.Data.PostgreSql;
 using ArturRios.Data.Relational.Core.DependencyInjection;
 using ArturRios.Moneta.Data.Configuration;
 using ArturRios.Moneta.Infrastructure.Configuration;
+using ArturRios.Moneta.Infrastructure.Registration;
 using ArturRios.Util.WebApi.Configuration;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Net.Http.Headers;
@@ -51,6 +52,7 @@ public class Startup(string[] args) : WebApiStartup(args)
         builder.Services.AddSingleton(settings);
         builder.Services.AddPostgreSqlProvider();
         builder.Services.AddDataConfigFromEnvironment<AppDbContext>(DatabaseSettings.Prefix);
+        builder.Services.AddInfrastructure(settings);
 
         AddForwardedHeaders(builder.Services, settings);
         AddCors(builder.Services, settings);
