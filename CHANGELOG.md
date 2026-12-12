@@ -16,7 +16,9 @@ All notable changes to this project are documented here. The format follows
 - Clients for Heimdall and Hermes, and the payment companies' gateways (Stripe).
 - Rate limits for the anonymous endpoints, per address and per target.
 - A scheduler running the scheduled work every interval.
-- `GET /healthcheck`, `GET /api/about`, and `/metrics` and `/internal/health` on the private metrics port.
+- `GET /healthcheck`, `GET /api/about`, and `/metrics` and `/internal/health` on the private metrics port; the
+  detailed report also lists its checks as `services`, the form yggdrasil's status API reads.
 - Structured JSON logs that keep tokens, links and secrets out.
 - The OpenAPI document, committed as `docs/openapi/moneta.json` and served by Swagger in Local and Development.
 - The Docker image, and the `test`, `docker` and `check` CI checks.
+- The OpenAPI document copied into moneta-docs' API reference on every push to `main`.

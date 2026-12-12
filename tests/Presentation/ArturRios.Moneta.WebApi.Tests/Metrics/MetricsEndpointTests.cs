@@ -61,6 +61,23 @@ public class MetricsEndpointTests(FunctionalFixture fixture) : FunctionalTest(fi
         Assert.Contains("GET /healthcheck", Fixture.Hermes.Requests);
     }
 
+    [FunctionalFact]
+    public async Task GivenEveryServiceAnswering_WhenTheInternalHealthIsAsked_ThenItListsTheServicesAsTheStatusApiReadsThem()
+    {
+        // Arrange
+        var server = StartWithMetrics(onMetricsPort: true);
+
+        // Act
+        var report = await InternalHealthAsync(server, HttpStatusCode.OK);
+
+        // Assert: yggdrasil's status API reads `services`, one { name, status } per check (its status-api.md,
+        // "Details and integrations"); the catalog's integrations name the heimdall and hermes entries.
+        var services = report.GetProperty("services").EnumerateArray().ToList();
+        Assert.Equal(["database", "secrets", "heimdall", "hermes", "scheduler"],
+            services.Select(service => service.GetProperty("name").GetString()));
+        Assert.All(services, service => Assert.Equal("Healthy", service.GetProperty("status").GetString()));
+    }
+
     [FunctionalTheory]
     [InlineData("heimdall", 503, "Degraded")]
     [InlineData("heimdall", 500, "Unhealthy")]
@@ -78,6 +95,8 @@ public class MetricsEndpointTests(FunctionalFixture fixture) : FunctionalTest(fi
         // Assert
         Assert.Equal("Degraded", report.GetProperty("status").GetString());
         Assert.Equal(check, report.GetProperty("checks").GetProperty(service).GetString());
+        Assert.Equal(check, report.GetProperty("services").EnumerateArray()
+            .Single(entry => entry.GetProperty("name").GetString() == service).GetProperty("status").GetString());
     }
 
     [FunctionalTheory]
