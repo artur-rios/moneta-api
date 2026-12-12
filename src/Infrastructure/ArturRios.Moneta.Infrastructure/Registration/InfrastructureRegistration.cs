@@ -5,6 +5,7 @@ using ArturRios.Moneta.Infrastructure.Hermes;
 using ArturRios.Moneta.Infrastructure.Http;
 using ArturRios.Moneta.Infrastructure.Payments;
 using ArturRios.Moneta.Infrastructure.RateLimiting;
+using ArturRios.Moneta.Infrastructure.Scheduling;
 using ArturRios.Moneta.Infrastructure.Secrets;
 using ArturRios.Moneta.Shared.Email;
 using ArturRios.Moneta.Shared.Identity;
@@ -52,6 +53,11 @@ public static class InfrastructureRegistration
 
         services.AddSingleton(settings.RateLimits);
         services.AddSingleton<ITargetRateLimiter, TargetRateLimiter>();
+
+        services.AddSingleton(settings.Scheduler);
+        services.AddSingleton<SchedulerState>();
+        services.AddSingleton<SchedulerPass>();
+        services.AddHostedService<SchedulerService>();
 
         // The payment companies (IR-05): one gateway package each, referenced and registered here alone, so adding or
         // dropping a company is this line and its package reference.
