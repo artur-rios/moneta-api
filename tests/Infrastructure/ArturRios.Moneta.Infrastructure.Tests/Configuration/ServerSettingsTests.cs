@@ -87,6 +87,16 @@ public class ServerSettingsTests
             "MONETA_DATA_DATABASETYPE is not set",
             "MONETA_SECRETS_KEY is not set",
             "MONETA_SECRETS_KEY_VERSION is not set",
+            "MONETA_HEIMDALL_BASE_URL is not set",
+            "MONETA_HEIMDALL_SCOPE_ID is not set",
+            "MONETA_HEIMDALL_JWKS_URL is not set",
+            "MONETA_HEIMDALL_TOKEN_ISSUER is not set",
+            "MONETA_HEIMDALL_TOKEN_AUDIENCE is not set",
+            "MONETA_HEIMDALL_APPLICATION_ID is not set",
+            "MONETA_HEIMDALL_APPLICATION_SECRET is not set",
+            "MONETA_HERMES_BASE_URL is not set",
+            "MONETA_HERMES_API_KEY is not set",
+            "MONETA_EMAIL_FROM_ADDRESS is not set",
             "MONETA_UI_BASE_URL is not set",
             "MONETA_API_PUBLIC_URL is not set"
         ], settings.Problems);
@@ -182,5 +192,32 @@ public class ServerSettingsTests
         // Assert
         Assert.Equal("MONETA_TRUSTED_PROXIES holds an entry that is neither an address nor a CIDR network",
             Assert.Single(settings.Problems));
+    }
+
+    [UnitFact]
+    public void GivenHeimdallAndHermes_WhenRead_ThenTheirAddressesEndInASlash()
+    {
+        // Act
+        var settings = TestSettings.Read(TestSettings.Valid());
+
+        // Assert
+        Assert.Equal(new Uri("http://heimdall.test/base/"), settings.Heimdall.BaseUrl);
+        Assert.Equal(Guid.Parse(TestSettings.HeimdallScopeId), settings.Heimdall.ScopeId);
+        Assert.Equal(Guid.Parse(TestSettings.HeimdallApplicationId), settings.Heimdall.ApplicationId);
+        Assert.Null(settings.Heimdall.CallerKey);
+        Assert.Equal(new Uri("http://hermes.test/"), settings.Hermes.BaseUrl);
+        Assert.Equal("billing@moneta.test", settings.Hermes.FromAddress);
+    }
+
+    [UnitTheory]
+    [InlineData("not an address")]
+    [InlineData("Billing <billing@moneta.test>")]
+    public void GivenAFromAddressThatIsNotOneAddress_WhenRead_ThenItIsAProblem(string value)
+    {
+        // Act
+        var settings = TestSettings.Read(TestSettings.ValidWith("MONETA_EMAIL_FROM_ADDRESS", value));
+
+        // Assert
+        Assert.Equal("MONETA_EMAIL_FROM_ADDRESS is not one e-mail address", Assert.Single(settings.Problems));
     }
 }

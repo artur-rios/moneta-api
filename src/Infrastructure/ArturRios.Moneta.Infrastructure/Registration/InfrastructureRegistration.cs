@@ -1,5 +1,10 @@
 using ArturRios.Moneta.Infrastructure.Configuration;
+using ArturRios.Moneta.Infrastructure.Heimdall;
+using ArturRios.Moneta.Infrastructure.Hermes;
+using ArturRios.Moneta.Infrastructure.Http;
 using ArturRios.Moneta.Infrastructure.Secrets;
+using ArturRios.Moneta.Shared.Email;
+using ArturRios.Moneta.Shared.Identity;
 using ArturRios.Moneta.Shared.Secrets;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -14,6 +19,28 @@ public static class InfrastructureRegistration
         services.AddSingleton<AesGcmSecretProtector>();
         services.AddSingleton<ISecretProtector>(provider => provider.GetRequiredService<AesGcmSecretProtector>());
         services.AddScoped<SecretRotation>();
+
+        services.AddSingleton(settings.OutboundHttp);
+        services.AddSingleton(settings.Heimdall);
+        services.AddSingleton(settings.Hermes);
+
+        // One typed client per outside service (IR-06): bounded in time and size, no redirect followed, and none of
+        // the factory's request logging, which would write each address and status beside the client's own lines.
+        services.AddHttpClient<IHeimdallClient, HeimdallClient>(client =>
+            {
+                client.BaseAddress = settings.Heimdall.BaseUrl;
+                client.Timeout = settings.OutboundHttp.Timeout;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => OutboundHttp.CreateHandler(settings.OutboundHttp))
+            .RemoveAllLoggers();
+
+        services.AddHttpClient<IHermesClient, HermesClient>(client =>
+            {
+                client.BaseAddress = settings.Hermes.BaseUrl;
+                client.Timeout = settings.OutboundHttp.Timeout;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => OutboundHttp.CreateHandler(settings.OutboundHttp))
+            .RemoveAllLoggers();
 
         return services;
     }

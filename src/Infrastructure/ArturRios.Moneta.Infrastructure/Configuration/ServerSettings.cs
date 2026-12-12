@@ -24,6 +24,8 @@ public sealed class ServerSettings
 
     public required DatabaseSettings Database { get; init; }
     public required SecretsSettings Secrets { get; init; }
+    public required HeimdallSettings Heimdall { get; init; }
+    public required HermesSettings Hermes { get; init; }
     public required PublicAddressSettings PublicAddresses { get; init; }
     public required SchedulerSettings Scheduler { get; init; }
     public required BillingTimingSettings BillingTiming { get; init; }
@@ -54,6 +56,8 @@ public sealed class ServerSettings
     {
         var database = DatabaseSettings.Read(settings);
         var secrets = SecretsSettings.Read(settings);
+        var heimdall = HeimdallSettings.Read(settings);
+        var hermes = HermesSettings.Read(settings);
         var addresses = PublicAddressSettings.Read(settings);
         var scheduler = SchedulerSettings.Read(settings);
         var billingTiming = BillingTimingSettings.Read(settings);
@@ -70,6 +74,8 @@ public sealed class ServerSettings
         {
             Database = database,
             Secrets = secrets,
+            Heimdall = heimdall,
+            Hermes = hermes,
             PublicAddresses = addresses,
             Scheduler = scheduler,
             BillingTiming = billingTiming,

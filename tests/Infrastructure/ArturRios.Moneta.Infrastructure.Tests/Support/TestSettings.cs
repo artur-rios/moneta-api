@@ -12,12 +12,27 @@ public static class TestSettings
     public static readonly string PreviousSecretsKey =
         Convert.ToBase64String(Enumerable.Range(101, 32).Select(i => (byte)i).ToArray());
 
+    public const string HeimdallScopeId = "8d4a6f3e-1c2b-4f5a-9e7d-0a1b2c3d4e5f";
+    public const string HeimdallApplicationId = "1b2c3d4e-5f60-4718-9a0b-c1d2e3f4a5b6";
+    public const string HeimdallApplicationSecret = "unit-tests-heimdall-application-secret";
+    public const string HermesApiKey = "unit-tests-hermes-api-key";
+
     public static Dictionary<string, string?> Valid() => new()
     {
         ["MONETA_SECRETS_KEY"] = SecretsKey,
         ["MONETA_SECRETS_KEY_VERSION"] = "2",
         ["MONETA_DATA_CONNECTIONSTRING"] = "Host=localhost;Database=moneta;Username=moneta;Password=unit-tests",
         ["MONETA_DATA_DATABASETYPE"] = "PostgreSql",
+        ["MONETA_HEIMDALL_BASE_URL"] = "http://heimdall.test/base",
+        ["MONETA_HEIMDALL_SCOPE_ID"] = HeimdallScopeId,
+        ["MONETA_HEIMDALL_JWKS_URL"] = "http://heimdall.test/base/.well-known/jwks.json",
+        ["MONETA_HEIMDALL_TOKEN_ISSUER"] = "heimdall-unit-tests",
+        ["MONETA_HEIMDALL_TOKEN_AUDIENCE"] = "heimdall-unit-tests-persons",
+        ["MONETA_HEIMDALL_APPLICATION_ID"] = HeimdallApplicationId,
+        ["MONETA_HEIMDALL_APPLICATION_SECRET"] = HeimdallApplicationSecret,
+        ["MONETA_HERMES_BASE_URL"] = "http://hermes.test",
+        ["MONETA_HERMES_API_KEY"] = HermesApiKey,
+        ["MONETA_EMAIL_FROM_ADDRESS"] = "billing@moneta.test",
         ["MONETA_UI_BASE_URL"] = "https://moneta.test/",
         ["MONETA_API_PUBLIC_URL"] = "https://moneta-api.test/"
     };
