@@ -13,6 +13,7 @@ using ArturRios.Util.WebApi.Security.Interfaces;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Net.Http.Headers;
 using Serilog;
+using Serilog.Extensions.Logging;
 using TokenAuthenticationOptions = ArturRios.Util.WebApi.Security.Configuration.AuthenticationOptions;
 
 namespace ArturRios.Moneta.WebApi;
@@ -23,11 +24,27 @@ namespace ArturRios.Moneta.WebApi;
 ///     standard pipeline (forwarded headers, tracing, exceptions, Swagger, CORS, authentication) and the controllers.
 ///     Call <see cref="CreateApplication" />, not <c>Build</c>.
 /// </summary>
-public class Startup(string[] args) : WebApiStartup(args)
+public class Startup : WebApiStartup
 {
     public const string CorsPolicyName = "MonetaWeb";
 
     private ServerSettings? _settings;
+
+    public Startup(string[] args) : base(args)
+    {
+        // Serilog alone writes the log. The host's default providers (a plain-text console among them) are removed
+        // rather than doubled; a provider registered on purpose, such as a test's recorder, still receives every event
+        // Serilog lets through, after its level overrides.
+        var providers = new LoggerProviderCollection();
+
+        // First, so every later step has somewhere to log.
+        LoggingConfiguration.Configure(providers);
+
+        Builder.Logging.ClearProviders();
+        Builder.Host.UseSerilog(providers: providers);
+
+        Log.Information("Building the API in the {Environment} environment", Builder.Environment.EnvironmentName);
+    }
 
     /// <summary>The settings the server was built with, once <see cref="CreateApplication" /> has run.</summary>
     public ServerSettings Settings => _settings ?? throw new InvalidOperationException("The server is not built yet.");
