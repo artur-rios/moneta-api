@@ -22,3 +22,13 @@ All notable changes to this project are documented here. The format follows
 - The OpenAPI document, committed as `docs/openapi/moneta.json` and served by Swagger in Local and Development.
 - The Docker image, and the `test`, `docker` and `check` CI checks.
 - The OpenAPI document copied into moneta-docs' API reference on every push to `main`.
+- Inviting a seller (UC-01, moneta-docs#2): `GET`, `POST /api/platform/seller-invitations` and
+  `DELETE /api/platform/seller-invitations/{id}`, for the platform admin alone. Heimdall sends each address a
+  registration invitation to Moneta's scope, with Moneta's application token; Moneta emails the invitation's link,
+  valid for 7 days, in Portuguese and English. One open invitation per address.
+- The sign-in relay: `POST /api/auth/sign-in`, `/api/auth/two-factor/verify`, `/api/auth/two-factor/resend` and
+  `/api/auth/google`, one form for members and the platform admin. Heimdall's tokens last an hour and have no
+  refresh: the UI signs in again.
+- Queued emails: an email Hermes cannot take is kept, encrypted, and tried again by the scheduler for up to 7 days.
+- Heimdall's calls carry `MONETA_HEIMDALL_CALLER_KEY` and the user's address when the key is set, so Heimdall
+  rate-limits sign-in per user rather than per Moneta.

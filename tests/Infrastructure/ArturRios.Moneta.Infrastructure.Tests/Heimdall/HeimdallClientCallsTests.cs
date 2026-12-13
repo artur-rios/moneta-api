@@ -1,0 +1,311 @@
+using System.Net;
+using System.Text.Json;
+using ArturRios.Moneta.Infrastructure.Heimdall;
+using ArturRios.Moneta.Infrastructure.Tests.Support;
+using ArturRios.Moneta.Shared.Identity;
+using ArturRios.Moneta.Shared.Outbound;
+using ArturRios.Util.Test.Attributes;
+using Microsoft.Extensions.Time.Testing;
+
+namespace ArturRios.Moneta.Infrastructure.Tests.Heimdall;
+
+public class HeimdallClientCallsTests
+{
+    private const string TokenPath = "/base/api/applications/token";
+    private const string InvitationsPath = "/base/api/scopes/" + TestSettings.HeimdallScopeId + "/registration-invitations";
+
+    private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero));
+    private readonly HeimdallApplicationTokens _tokens;
+    private readonly StubHandler _handler = new();
+    private int _tokensIssued;
+
+    public HeimdallClientCallsTests() => _tokens = new HeimdallApplicationTokens(_clock);
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private HeimdallClient Client() =>
+        new(_handler.Client("http://heimdall.test/base/"), TestSettings.Read(TestSettings.Valid()).Heimdall,
+            TestSettings.Read(TestSettings.Valid()).OutboundHttp, _tokens, new RecordingLogger<HeimdallClient>());
+
+    private static HttpResponseMessage Json(HttpStatusCode status, object body) => new(status)
+    {
+        Content = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json")
+    };
+
+    private static object Envelope(object? data, params string[] messages) =>
+        new { data, messages, errors = Array.Empty<string>(), success = true };
+
+    private HttpResponseMessage IssueToken(DateTimeOffset expiresAt) =>
+        Json(HttpStatusCode.OK, Envelope(new { id = Guid.NewGuid(), token = $"app-token-{++_tokensIssued}", expiresAt }));
+
+    /// <summary>Answers the token request with a token valid for ten minutes, and the invitation with <paramref name="invitation" />.</summary>
+    private void Answer(Func<HttpResponseMessage> invitation) =>
+        _handler.Respond = (request, _) => Task.FromResult(request.RequestUri!.AbsolutePath == TokenPath
+            ? IssueToken(_clock.GetUtcNow().AddMinutes(10))
+            : invitation());
+
+    private static HttpResponseMessage Outcome(string outcome) => Json(HttpStatusCode.OK,
+        Envelope(new { results = new[] { new { email = "ada@example.com", outcome } } }, "Invitations processed."));
+
+    [UnitFact]
+    public async Task GivenACredentialsSignIn_WhenSentInScope_ThenHeimdallsLoginIsCalledWithMonetasScope()
+    {
+        // Given
+        _handler.Respond = (_, _) => Task.FromResult(Json(HttpStatusCode.OK, Envelope(new
+        {
+            token = "person-token",
+            expiresAt = "2026-12-13T13:00:00Z",
+            requiresTwoFactor = false,
+            processingRestricted = false
+        }, "Login successful.")));
+
+        // When
+        var result = await Client().SignInAsync("ada@example.com", "secret-password", true, Token);
+
+        // Then
+        Assert.True(result.IsSuccessStatus);
+        Assert.Equal("person-token", result.Body!.Data!.Token);
+        Assert.Equal("/base/api/auth/login", _handler.Requests[0].RequestUri!.AbsolutePath);
+        using var body = JsonDocument.Parse(_handler.Bodies[0]);
+        Assert.Equal("ada@example.com", body.RootElement.GetProperty("email").GetString());
+        Assert.Equal("secret-password", body.RootElement.GetProperty("password").GetString());
+        Assert.Equal(TestSettings.HeimdallScopeId, body.RootElement.GetProperty("scopeId").GetString());
+    }
+
+    [UnitFact]
+    public async Task GivenAnAdminSignIn_WhenSentOutOfScope_ThenNoScopeIsSent()
+    {
+        // Given
+        _handler.Respond = (_, _) => Task.FromResult(Json(HttpStatusCode.Unauthorized,
+            new { data = (object?)null, messages = Array.Empty<string>(), errors = new[] { "Invalid credentials." } }));
+
+        // When
+        var result = await Client().SignInAsync("root@example.com", "secret-password", false, Token);
+
+        // Then
+        Assert.Equal(401, result.StatusCode);
+        Assert.Equal(["Invalid credentials."], result.Body!.Errors!);
+        using var body = JsonDocument.Parse(_handler.Bodies[0]);
+        Assert.False(body.RootElement.TryGetProperty("scopeId", out _));
+    }
+
+    [UnitFact]
+    public async Task GivenAChallenge_WhenVerified_ThenHeimdallsTwoFactorVerifyIsCalled()
+    {
+        // Given
+        _handler.Respond = (_, _) => Task.FromResult(Json(HttpStatusCode.OK,
+            Envelope(new { token = "person-token", expiresAt = "2026-12-13T13:00:00Z", processingRestricted = false })));
+
+        // When
+        var result = await Client().VerifyTwoFactorAsync("challenge", "123456", null, Token);
+
+        // Then
+        Assert.Equal("person-token", result.Body!.Data!.Token);
+        Assert.Equal("/base/api/auth/2fa/verify", _handler.Requests[0].RequestUri!.AbsolutePath);
+        using var body = JsonDocument.Parse(_handler.Bodies[0]);
+        Assert.Equal("challenge", body.RootElement.GetProperty("challengeToken").GetString());
+        Assert.Equal("123456", body.RootElement.GetProperty("code").GetString());
+    }
+
+    [UnitFact]
+    public async Task GivenAChallenge_WhenItsCodeIsResent_ThenHeimdallsResendIsCalled()
+    {
+        // When
+        var result = await Client().ResendTwoFactorCodeAsync("challenge", Token);
+
+        // Then
+        Assert.True(result.IsSuccessStatus);
+        Assert.Equal("/base/api/auth/2fa/challenge/resend", _handler.Requests[0].RequestUri!.AbsolutePath);
+        Assert.Contains("\"challengeToken\":\"challenge\"", _handler.Bodies[0]);
+    }
+
+    [UnitFact]
+    public async Task GivenAGoogleIdToken_WhenSignedIn_ThenHeimdallsGoogleSignInIsCalledInMonetasScope()
+    {
+        // When
+        await Client().SignInWithGoogleAsync("google-id-token", "nonce-1", Token);
+
+        // Then
+        Assert.Equal("/base/api/auth/google", _handler.Requests[0].RequestUri!.AbsolutePath);
+        using var body = JsonDocument.Parse(_handler.Bodies[0]);
+        Assert.Equal("google-id-token", body.RootElement.GetProperty("idToken").GetString());
+        Assert.Equal("nonce-1", body.RootElement.GetProperty("nonce").GetString());
+        Assert.Equal(TestSettings.HeimdallScopeId, body.RootElement.GetProperty("scopeId").GetString());
+    }
+
+    [UnitTheory]
+    [InlineData("Sent", RegistrationInvitationOutcome.Sent)]
+    [InlineData("CoolingDown", RegistrationInvitationOutcome.Sent)]
+    [InlineData("AlreadyRegistered", RegistrationInvitationOutcome.AlreadyRegistered)]
+    [InlineData("Invalid", RegistrationInvitationOutcome.InvalidAddress)]
+    public async Task GivenHeimdallsOutcome_WhenAnInvitationIsSent_ThenItIsRead(string outcome,
+        RegistrationInvitationOutcome expected)
+    {
+        // Given
+        Answer(() => Outcome(outcome));
+
+        // When
+        var result = await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+
+        // Then
+        Assert.Equal(expected, result);
+    }
+
+    [UnitFact]
+    public async Task GivenAnInvitation_WhenSent_ThenTheApplicationTokenIsIssuedAndSentAsBearer()
+    {
+        // Given
+        Answer(() => Outcome("Sent"));
+
+        // When
+        await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+
+        // Then
+        Assert.Equal(TokenPath, _handler.Requests[0].RequestUri!.AbsolutePath);
+        using (var token = JsonDocument.Parse(_handler.Bodies[0]))
+        {
+            Assert.Equal(TestSettings.HeimdallApplicationId, token.RootElement.GetProperty("applicationId").GetString());
+            Assert.Equal(TestSettings.HeimdallScopeId, token.RootElement.GetProperty("scopeId").GetString());
+            Assert.Equal(TestSettings.HeimdallApplicationSecret, token.RootElement.GetProperty("secret").GetString());
+        }
+
+        var invitation = _handler.Requests[1];
+        Assert.Equal(InvitationsPath, invitation.RequestUri!.AbsolutePath);
+        Assert.Equal("Bearer app-token-1", invitation.Headers.Authorization!.ToString());
+        using var body = JsonDocument.Parse(_handler.Bodies[1]);
+        Assert.Equal("ada@example.com", body.RootElement.GetProperty("emails")[0].GetString());
+        Assert.Equal(604800, body.RootElement.GetProperty("lifetimeInSeconds").GetInt32());
+    }
+
+    [UnitFact]
+    public async Task GivenATokenStillValid_WhenASecondInvitationIsSent_ThenTheTokenIsReused()
+    {
+        // Given
+        Answer(() => Outcome("Sent"));
+        await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+        _clock.Advance(TimeSpan.FromMinutes(8));
+
+        // When
+        await Client().SendRegistrationInvitationAsync("bob@example.com", TimeSpan.FromDays(7), Token);
+
+        // Then
+        Assert.Equal(1, _tokensIssued);
+        Assert.Equal("Bearer app-token-1", _handler.Requests[2].Headers.Authorization!.ToString());
+    }
+
+    [UnitFact]
+    public async Task GivenATokenAboutToExpire_WhenAnInvitationIsSent_ThenANewTokenIsIssued()
+    {
+        // Given
+        Answer(() => Outcome("Sent"));
+        await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+        _clock.Advance(TimeSpan.FromMinutes(9.5));
+
+        // When
+        await Client().SendRegistrationInvitationAsync("bob@example.com", TimeSpan.FromDays(7), Token);
+
+        // Then
+        Assert.Equal(2, _tokensIssued);
+    }
+
+    [UnitFact]
+    public async Task GivenACachedTokenHeimdallNoLongerAccepts_WhenAnInvitationIsSent_ThenANewTokenIsIssuedAndItIsRetriedOnce()
+    {
+        // Given
+        var answers = new Queue<HttpResponseMessage>([
+            Outcome("Sent"),
+            Json(HttpStatusCode.Unauthorized, new { errors = new[] { "The application token was not accepted." } }),
+            Outcome("AlreadyRegistered")
+        ]);
+        Answer(answers.Dequeue);
+        await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+
+        // When
+        var result = await Client().SendRegistrationInvitationAsync("bob@example.com", TimeSpan.FromDays(7), Token);
+
+        // Then
+        Assert.Equal(RegistrationInvitationOutcome.AlreadyRegistered, result);
+        Assert.Equal(2, _tokensIssued);
+        Assert.Equal("Bearer app-token-2", _handler.Requests[^1].Headers.Authorization!.ToString());
+    }
+
+    [UnitTheory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.Conflict)]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.PaymentRequired)]
+    [InlineData(HttpStatusCode.BadRequest)]
+    public async Task GivenHeimdallRefusingTheInvitation_WhenSent_ThenItIsRefused(HttpStatusCode status)
+    {
+        // Given
+        Answer(() => Json(status, new { errors = new[] { "No." } }));
+
+        // When
+        var result = await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+
+        // Then
+        Assert.Equal(RegistrationInvitationOutcome.Refused, result);
+    }
+
+    [UnitTheory]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.Found)]
+    public async Task GivenHeimdallFailingTheInvitation_WhenSent_ThenItIsUnavailable(HttpStatusCode status)
+    {
+        // Given
+        Answer(() => new HttpResponseMessage(status));
+
+        // When
+        var result = await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+
+        // Then
+        Assert.Equal(RegistrationInvitationOutcome.Unavailable, result);
+    }
+
+    [UnitFact]
+    public async Task GivenTheApplicationsCredentialsRefused_WhenAnInvitationIsSent_ThenItIsRefusedAndNotSent()
+    {
+        // Given
+        _handler.Respond = (_, _) => Task.FromResult(Json(HttpStatusCode.Unauthorized,
+            new { errors = new[] { "The application credentials were not accepted." } }));
+
+        // When
+        var result = await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+
+        // Then
+        Assert.Equal(RegistrationInvitationOutcome.Refused, result);
+        Assert.Single(_handler.Requests);
+    }
+
+    [UnitFact]
+    public async Task GivenHeimdallUnreachable_WhenAnInvitationIsSent_ThenItIsUnavailable()
+    {
+        // Given
+        _handler.Respond = (_, _) => Task.FromException<HttpResponseMessage>(new HttpRequestException());
+
+        // When
+        var result = await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+
+        // Then
+        Assert.Equal(RegistrationInvitationOutcome.Unavailable, result);
+    }
+
+    [UnitFact]
+    public async Task GivenAnAnswerWithNoResult_WhenAnInvitationIsSent_ThenItIsUnavailable()
+    {
+        // Given
+        Answer(() => Json(HttpStatusCode.OK, Envelope(new { results = Array.Empty<object>() })));
+
+        // When
+        var result = await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+
+        // Then
+        Assert.Equal(RegistrationInvitationOutcome.Unavailable, result);
+    }
+
+    [UnitFact]
+    public void GivenTheClient_WhenItsScopeIsRead_ThenItIsMonetas() =>
+        Assert.Equal(Guid.Parse(TestSettings.HeimdallScopeId), Client().ScopeId);
+}

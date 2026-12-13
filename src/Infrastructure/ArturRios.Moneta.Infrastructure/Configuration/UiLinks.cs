@@ -1,0 +1,10 @@
+using ArturRios.Moneta.Shared.Links;
+
+namespace ArturRios.Moneta.Infrastructure.Configuration;
+
+/// <summary><see cref="IUiLinks" /> under <c>MONETA_UI_BASE_URL</c>.</summary>
+public sealed class UiLinks(PublicAddressSettings settings) : IUiLinks
+{
+    public Uri Invitation(string token) =>
+        new(HeimdallSettings.WithTrailingSlash(settings.UiBaseUrl), $"invitations/{Uri.EscapeDataString(token)}");
+}

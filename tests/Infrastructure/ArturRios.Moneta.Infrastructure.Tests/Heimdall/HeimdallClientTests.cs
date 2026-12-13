@@ -10,7 +10,8 @@ public class HeimdallClientTests
 {
     private static HeimdallClient Client(StubHandler handler) =>
         new(handler.Client("http://heimdall.test/base/"), TestSettings.Read(TestSettings.Valid()).Heimdall,
-            TestSettings.Read(TestSettings.Valid()).OutboundHttp, new RecordingLogger<HeimdallClient>());
+            TestSettings.Read(TestSettings.Valid()).OutboundHttp, new HeimdallApplicationTokens(TimeProvider.System),
+            new RecordingLogger<HeimdallClient>());
 
     [UnitTheory]
     [InlineData(HttpStatusCode.OK, HealthStatuses.Healthy)]

@@ -1,5 +1,6 @@
 using ArturRios.Data.PostgreSql;
 using ArturRios.Data.Relational.Core.DependencyInjection;
+using ArturRios.Moneta.Command.Registration;
 using ArturRios.Moneta.Data.Configuration;
 using ArturRios.Moneta.Infrastructure.Configuration;
 using ArturRios.Moneta.Infrastructure.Registration;
@@ -88,6 +89,7 @@ public class Startup : WebApiStartup
         builder.Services.AddSingleton<IStartupFilter>(new EdgePipeline(metrics));
         builder.Services.AddPostgreSqlProvider();
         builder.Services.AddDataConfigFromEnvironment<AppDbContext>(DatabaseSettings.Prefix);
+        builder.Services.AddCommandHandlers();
         builder.Services.AddQueryHandlers();
         builder.Services.AddInfrastructure(settings);
         builder.Services.AddSingleton<InternalHealthEndpoint.Reports>();

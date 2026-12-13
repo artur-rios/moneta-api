@@ -3,6 +3,8 @@ using ArturRios.Mediator.Query.Interfaces;
 using ArturRios.Moneta.Query.Handlers;
 using ArturRios.Moneta.Query.Input;
 using ArturRios.Moneta.Query.Output;
+using ArturRios.Moneta.Query.Validation;
+using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArturRios.Moneta.Query.Registration;
@@ -14,6 +16,11 @@ public static class QueryRegistration
     {
         services.AddScoped<QueryMediator>();
         services.AddScoped<IQueryHandlerAsync<GetHealthReportQuery, HealthReportQueryOutput>, GetHealthReportQueryHandler>();
+
+        // UC-01.
+        services.AddScoped<IValidator<ListSellerInvitationsQuery>, ListSellerInvitationsQueryValidator>();
+        services.AddScoped<IPaginatedQueryHandlerAsync<ListSellerInvitationsQuery, SellerInvitationQueryOutput>,
+            ListSellerInvitationsQueryHandler>();
 
         return services;
     }
