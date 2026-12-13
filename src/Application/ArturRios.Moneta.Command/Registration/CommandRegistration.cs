@@ -1,0 +1,39 @@
+using ArturRios.Mediator.Command;
+using ArturRios.Mediator.Command.Interfaces;
+using ArturRios.Moneta.Command.Handlers;
+using ArturRios.Moneta.Command.Input;
+using ArturRios.Moneta.Command.Output;
+using ArturRios.Moneta.Command.Validation;
+using FluentValidation;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ArturRios.Moneta.Command.Registration;
+
+public static class CommandRegistration
+{
+    /// <summary>Registers the command mediator, the command handlers and their validators; each use case adds its own.</summary>
+    public static IServiceCollection AddCommandHandlers(this IServiceCollection services)
+    {
+        services.AddScoped<CommandMediator>();
+
+        // FR-AU-01: the sign-in relay.
+        services.AddScoped<IValidator<SignInCommand>, SignInCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<SignInCommand, SignInCommandOutput>, SignInCommandHandler>();
+        services.AddScoped<IValidator<VerifyTwoFactorCommand>, VerifyTwoFactorCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<VerifyTwoFactorCommand, SignInCommandOutput>, VerifyTwoFactorCommandHandler>();
+        services.AddScoped<IValidator<ResendTwoFactorCodeCommand>, ResendTwoFactorCodeCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<ResendTwoFactorCodeCommand, ResendTwoFactorCodeCommandOutput>,
+            ResendTwoFactorCodeCommandHandler>();
+        services.AddScoped<IValidator<GoogleSignInCommand>, GoogleSignInCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<GoogleSignInCommand, SignInCommandOutput>, GoogleSignInCommandHandler>();
+
+        // UC-01.
+        services.AddScoped<IValidator<InviteSellerCommand>, InviteSellerCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<InviteSellerCommand, SellerInvitationCommandOutput>,
+            InviteSellerCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<RevokeSellerInvitationCommand, SellerInvitationCommandOutput>,
+            RevokeSellerInvitationCommandHandler>();
+
+        return services;
+    }
+}

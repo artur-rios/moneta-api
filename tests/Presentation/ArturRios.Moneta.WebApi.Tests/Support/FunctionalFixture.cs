@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using ArturRios.Jwt;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
@@ -28,6 +30,15 @@ public sealed class FunctionalFixture : IAsyncLifetime
 
     public FakeService Heimdall { get; } = new();
 
+    /// <summary>Heimdall's signing key, whose public half the fake Heimdall publishes: <see cref="IssueToken" /> signs with it.</summary>
+    private readonly ECDsa _signingKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+    private JwtKey? _jwtKey;
+
+    public const string ScopeId = "5f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0";
+    public const string TokenIssuer = "heimdall-functional-tests";
+    public const string TokenAudience = "heimdall-functional-tests-persons";
+
     public FakeService Hermes { get; } = new();
 
     public string LogDirectory => Path.Combine(_directory, "logs");
@@ -43,6 +54,9 @@ public sealed class FunctionalFixture : IAsyncLifetime
 
         await _postgres.StartAsync();
         await Heimdall.StartAsync();
+        _jwtKey = JwtKey.FromEcPrivateKeyPem(_signingKey.ExportPkcs8PrivateKeyPem());
+        var jwks = JwksDocument.From([_jwtKey.ToPublicKey()]);
+        Heimdall.AnswerAlways("GET /.well-known/jwks.json", _ => new FakeAnswer(200, jwks));
         await Hermes.StartAsync();
 
         ConnectionString = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Database = "moneta" }
@@ -55,10 +69,10 @@ public sealed class FunctionalFixture : IAsyncLifetime
             ["MONETA_SECRETS_KEY"] = SecretsKey,
             ["MONETA_SECRETS_KEY_VERSION"] = "1",
             ["MONETA_HEIMDALL_BASE_URL"] = Heimdall.BaseUrl.ToString(),
-            ["MONETA_HEIMDALL_SCOPE_ID"] = "5f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0",
-            ["MONETA_HEIMDALL_JWKS_URL"] = "http://heimdall.functional.test/.well-known/jwks.json",
-            ["MONETA_HEIMDALL_TOKEN_ISSUER"] = "heimdall-functional-tests",
-            ["MONETA_HEIMDALL_TOKEN_AUDIENCE"] = "heimdall-functional-tests-persons",
+            ["MONETA_HEIMDALL_SCOPE_ID"] = ScopeId,
+            ["MONETA_HEIMDALL_JWKS_URL"] = new Uri(Heimdall.BaseUrl, ".well-known/jwks.json").ToString(),
+            ["MONETA_HEIMDALL_TOKEN_ISSUER"] = TokenIssuer,
+            ["MONETA_HEIMDALL_TOKEN_AUDIENCE"] = TokenAudience,
             ["MONETA_HEIMDALL_APPLICATION_ID"] = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
             ["MONETA_HEIMDALL_APPLICATION_SECRET"] = "functional-tests-application-secret",
             ["MONETA_CUSTOMER_SESSION_SIGNING_KEY"] = "functional-tests-customer-session-signing-key",
@@ -86,8 +100,37 @@ public sealed class FunctionalFixture : IAsyncLifetime
         }
     }
 
+    /// <summary>
+    ///     A person token as Heimdall signs it: a User of Moneta's scope (a member), or a Scope Admin owning it (the
+    ///     platform admin); <paramref name="scopeId" /> moves either to another scope.
+    /// </summary>
+    public string IssueToken(Guid identityId, bool platformAdmin = false, string scopeId = ScopeId)
+    {
+        var claims = new Dictionary<string, string> { ["id"] = identityId.ToString(), ["name"] = "Ada" };
+
+        if (platformAdmin)
+        {
+            claims["role"] = "2";
+            claims["ownedScopeIds"] = scopeId;
+        }
+        else
+        {
+            claims["role"] = "3";
+            claims["scopeId"] = scopeId;
+        }
+
+        return new JwtHandler(TimeProvider.System).CreateToken(
+            new JwtConfiguration(3600, TokenIssuer, TokenAudience, string.Empty, claims)
+            {
+                Algorithm = JwtAlgorithms.ES256,
+                Keys = [_jwtKey!],
+                SigningKeyId = _jwtKey!.Id
+            });
+    }
+
     public async ValueTask DisposeAsync()
     {
+        _signingKey.Dispose();
         foreach (var name in Environment.Keys)
         {
             System.Environment.SetEnvironmentVariable(name, null);

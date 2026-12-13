@@ -1,6 +1,7 @@
 using ArturRios.Billing.Stripe.Gateway;
 using ArturRios.Jwt;
 using ArturRios.Moneta.Infrastructure.Configuration;
+using ArturRios.Moneta.Infrastructure.Email;
 using ArturRios.Moneta.Infrastructure.Health;
 using ArturRios.Moneta.Infrastructure.Heimdall;
 using ArturRios.Moneta.Infrastructure.Hermes;
@@ -12,9 +13,12 @@ using ArturRios.Moneta.Infrastructure.Secrets;
 using ArturRios.Moneta.Shared.Email;
 using ArturRios.Moneta.Shared.Health;
 using ArturRios.Moneta.Shared.Identity;
+using ArturRios.Moneta.Shared.Links;
 using ArturRios.Moneta.Shared.Payments;
 using ArturRios.Moneta.Shared.RateLimiting;
+using ArturRios.Moneta.Shared.Scheduling;
 using ArturRios.Moneta.Shared.Secrets;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -38,12 +42,19 @@ public static class InfrastructureRegistration
 
         // One typed client per outside service (IR-06): bounded in time and size, no redirect followed, and none of
         // the factory's request logging, which would write each address and status beside the client's own lines.
+        // Heimdall's calls also carry the caller key and the user's address (HeimdallCallerHeaders), and share one
+        // application token.
+        services.AddHttpContextAccessor();
+        services.AddSingleton<HeimdallApplicationTokens>();
+        services.AddTransient(provider => new HeimdallCallerHeaders(
+            provider.GetRequiredService<IHttpContextAccessor>(), settings.Heimdall.CallerKey));
         services.AddHttpClient<IHeimdallClient, HeimdallClient>(client =>
             {
                 client.BaseAddress = settings.Heimdall.BaseUrl;
                 client.Timeout = settings.OutboundHttp.Timeout;
             })
             .ConfigurePrimaryHttpMessageHandler(() => OutboundHttp.CreateHandler(settings.OutboundHttp))
+            .AddHttpMessageHandler<HeimdallCallerHeaders>()
             .RemoveAllLoggers();
 
         // Heimdall's signing keys, fetched by their own client: HeimdallJwks bounds the fetch and the key set itself.
@@ -62,6 +73,11 @@ public static class InfrastructureRegistration
             })
             .ConfigurePrimaryHttpMessageHandler(() => OutboundHttp.CreateHandler(settings.OutboundHttp))
             .RemoveAllLoggers();
+
+        // The emails Moneta sends: queued with what they report, tried at once, and again by the job (FR-EM-01).
+        services.AddScoped<IEmailOutbox, EmailOutbox>();
+        services.AddSingleton<IUiLinks>(new UiLinks(settings.PublicAddresses));
+        services.AddScoped<IScheduledJob, SendQueuedEmailsJob>();
 
         services.AddSingleton(settings.RateLimits);
         services.AddSingleton<ITargetRateLimiter, TargetRateLimiter>();
