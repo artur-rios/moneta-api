@@ -27,6 +27,11 @@ public static class QueryRegistration
         services.AddScoped<IQueryHandlerAsync<ListMySellersQuery, SellerMembershipsQueryOutput>,
             ListMySellersQueryHandler>();
 
+        // UC-03.
+        services.AddScoped<IValidator<ListPlatformSellersQuery>, ListPlatformSellersQueryValidator>();
+        services.AddScoped<IPaginatedQueryHandlerAsync<ListPlatformSellersQuery, PlatformSellerQueryOutput>,
+            ListPlatformSellersQueryHandler>();
+
         // UC-04.
         services.AddScoped<IQueryHandlerAsync<ListMembersQuery, MembersQueryOutput>, ListMembersQueryHandler>();
 

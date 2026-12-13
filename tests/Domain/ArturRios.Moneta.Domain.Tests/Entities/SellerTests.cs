@@ -81,4 +81,63 @@ public class SellerTests
         // Given / When / Then
         Assert.Equal(known, Countries.IsKnown(code));
     }
+
+    [UnitFact]
+    public void GivenAnActiveSeller_WhenSuspended_ThenItIsSuspendedAndTheChangeIsRecordedWithWhoAndWhen()
+    {
+        // Given
+        var seller = Seller.Create("Alpha", "BR", s_now);
+        var admin = Guid.NewGuid();
+        var later = s_now.AddDays(3);
+
+        // When
+        var changed = seller.ChangeState(SellerState.Suspended, admin, later);
+
+        // Then
+        Assert.True(changed);
+        Assert.Equal(SellerState.Suspended, seller.State);
+        var entry = Assert.Single(seller.Changes);
+        Assert.Same(seller, entry.Seller);
+        Assert.Equal(admin, entry.Actor);
+        Assert.Equal(ChangeRecordKind.SellerState, entry.RecordKind);
+        Assert.Equal(seller.PublicId, entry.RecordId);
+        Assert.Equal("""{"state":"Active"}""", entry.Before);
+        Assert.Equal("""{"state":"Suspended"}""", entry.After);
+        Assert.Equal(later, entry.At);
+    }
+
+    [UnitFact]
+    public void GivenASuspendedSeller_WhenReactivated_ThenItIsActiveAndTheChangeIsRecorded()
+    {
+        // Given
+        var seller = Seller.Create("Alpha", "BR", s_now);
+        seller.ChangeState(SellerState.Suspended, Guid.NewGuid(), s_now);
+
+        // When
+        var changed = seller.ChangeState(SellerState.Active, Guid.NewGuid(), s_now.AddDays(1));
+
+        // Then
+        Assert.True(changed);
+        Assert.Equal(SellerState.Active, seller.State);
+        Assert.Equal(2, seller.Changes.Count);
+        Assert.Equal("""{"state":"Active"}""", seller.Changes[1].After);
+    }
+
+    [UnitTheory]
+    [InlineData(SellerState.Active)]
+    [InlineData(SellerState.Suspended)]
+    public void GivenASellerAlreadyInAState_WhenMovedToIt_ThenNothingChangesOrIsRecorded(SellerState state)
+    {
+        // Given
+        var seller = Seller.Create("Alpha", "BR", s_now);
+        seller.State = state;
+
+        // When
+        var changed = seller.ChangeState(state, Guid.NewGuid(), s_now);
+
+        // Then
+        Assert.False(changed);
+        Assert.Equal(state, seller.State);
+        Assert.Empty(seller.Changes);
+    }
 }
