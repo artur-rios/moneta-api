@@ -116,6 +116,7 @@ public static class InfrastructureRegistration
         services.AddScoped<IPaymentAccountConnections, PaymentAccountConnections>();
         services.AddScoped<IPaymentOrders, PaymentOrderReplacements>();
         services.AddScoped<IStoredSecretSet, PaymentAccountSecrets>();
+        services.AddScoped<IStoredSecretSet, WebhookEndpointSecrets>();
 
         return services;
     }

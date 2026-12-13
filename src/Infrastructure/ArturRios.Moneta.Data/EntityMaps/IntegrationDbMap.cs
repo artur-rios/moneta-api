@@ -20,6 +20,20 @@ internal static class IntegrationDbMap
         integration.Ignore(x => x.ActiveKeys);
         integration.HasMany(x => x.ApiKeys).WithOne(x => x.Integration).HasForeignKey(x => x.IntegrationId)
             .OnDelete(DeleteBehavior.Restrict);
+        // Removed with the integration's endpoint, or the integration (UC-14 step 5, FR-IN-08).
+        integration.HasOne(x => x.Endpoint).WithOne(x => x.Integration)
+            .HasForeignKey<WebhookEndpoint>(x => x.IntegrationId).OnDelete(DeleteBehavior.Cascade);
+    }
+
+    public static void Configure(this EntityTypeBuilder<WebhookEndpoint> endpoint)
+    {
+        endpoint.ToTable("webhook_endpoint");
+        endpoint.HasKey(x => x.IntegrationId);
+        endpoint.Property(x => x.IntegrationId).ValueGeneratedNever();
+        endpoint.Property(x => x.Url).IsRequired().HasMaxLength(WebhookEndpoint.UrlMaxLength);
+        endpoint.Property(x => x.Secret).IsRequired();
+        endpoint.Property(x => x.KeyVersion).IsRequired();
+        endpoint.Property(x => x.SecretSetAt).IsRequired();
     }
 
     public static void Configure(this EntityTypeBuilder<ApiKey> key)

@@ -15,8 +15,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace ArturRios.Moneta.WebApi.Controllers;
 
 /// <summary>
-///     A seller's integrations, one per app, and their API keys (UC-13): read by any member; created, deleted and given
-///     keys by its Owners and Admins. A key is shown in full only in the answer that creates it.
+///     A seller's integrations, one per app, their API keys (UC-13) and webhook endpoints (UC-14): read by any member;
+///     changed by its Owners and Admins. A key or a signing secret is shown in full only in the answer that creates it.
 /// </summary>
 [Route("api/sellers/{sellerId:guid}/integrations")]
 [RoleRequirement((int)CallerKind.Member, (int)CallerKind.PlatformAdmin)]
@@ -101,4 +101,59 @@ public class IntegrationsController(CommandMediator commandMediator, QueryMediat
             KeyId = keyId,
             ActingIdentityId = Caller
         })).ToActionResult(statusMap: IntegrationMessageMap.StatusCodes);
+
+    /// <summary>
+    ///     Sets where the integration receives events: an <c>https</c> address. Set the first time (201), the answer's
+    ///     <c>secret</c> is the signing secret, shown this once; set again (200), the address changes and the secret
+    ///     stays the same.
+    /// </summary>
+    [HttpPut("{integrationId:guid}/webhook-endpoint")]
+    [ProducesResponseType<DataOutput<WebhookEndpointCommandOutput>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<DataOutput<WebhookEndpointCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<WebhookEndpointCommandOutput>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<WebhookEndpointCommandOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<WebhookEndpointCommandOutput>>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DataOutput<WebhookEndpointCommandOutput?>>> SetWebhookEndpoint(Guid sellerId,
+        Guid integrationId, [FromBody] SetWebhookEndpointCommand command)
+    {
+        command.SellerId = sellerId;
+        command.IntegrationId = integrationId;
+        command.ActingIdentityId = Caller;
+
+        return (await commandMediator.ExecuteCommandAsync<SetWebhookEndpointCommand, WebhookEndpointCommandOutput>(
+            command)).ToActionResult(statusMap: WebhookEndpointMessageMap.StatusCodes);
+    }
+
+    /// <summary>
+    ///     Replaces the signing secret: the answer's <c>secret</c> is the new one, shown this once, and the old one signs
+    ///     nothing more.
+    /// </summary>
+    [HttpPost("{integrationId:guid}/webhook-endpoint/secret")]
+    [ProducesResponseType<DataOutput<WebhookEndpointCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<WebhookEndpointCommandOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<WebhookEndpointCommandOutput>>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DataOutput<WebhookEndpointCommandOutput?>>> ReplaceWebhookSecret(Guid sellerId,
+        Guid integrationId) =>
+        (await commandMediator.ExecuteCommandAsync<ReplaceWebhookSecretCommand, WebhookEndpointCommandOutput>(
+            new ReplaceWebhookSecretCommand
+            {
+                SellerId = sellerId,
+                IntegrationId = integrationId,
+                ActingIdentityId = Caller
+            })).ToActionResult(statusMap: WebhookEndpointMessageMap.StatusCodes);
+
+    /// <summary>Removes the endpoint: nothing more is delivered to the integration. Removing it again changes nothing.</summary>
+    [HttpDelete("{integrationId:guid}/webhook-endpoint")]
+    [ProducesResponseType<DataOutput<WebhookEndpointCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<WebhookEndpointCommandOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<WebhookEndpointCommandOutput>>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DataOutput<WebhookEndpointCommandOutput?>>> RemoveWebhookEndpoint(Guid sellerId,
+        Guid integrationId) =>
+        (await commandMediator.ExecuteCommandAsync<RemoveWebhookEndpointCommand, WebhookEndpointCommandOutput>(
+            new RemoveWebhookEndpointCommand
+            {
+                SellerId = sellerId,
+                IntegrationId = integrationId,
+                ActingIdentityId = Caller
+            })).ToActionResult(statusMap: WebhookEndpointMessageMap.StatusCodes);
 }

@@ -31,7 +31,7 @@ public class ListIntegrationsQueryHandler(SellerAccess access, IAsyncReadOnlyRep
             return output.WithErrors(allowed.Errors);
         }
 
-        var found = await integrations.Query().Include(x => x.ApiKeys)
+        var found = await integrations.Query().Include(x => x.ApiKeys).Include(x => x.Endpoint)
             .Where(x => x.Seller.PublicId == query.SellerId && x.DeletedAt == null)
             .OrderBy(x => x.Id)
             .ToListAsync(cancellationToken);
