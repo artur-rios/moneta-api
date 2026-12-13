@@ -315,4 +315,117 @@ public class InvitationsControllerTests(FunctionalFixture fixture) : FunctionalT
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Empty((await JsonAsync(response)).GetProperty("data").GetProperty("sellers").EnumerateArray());
     }
+
+    private static async Task<(string Token, Seller Seller)> InviteMemberAsync(WebApiHost<Program> server,
+        string email, MemberRole role, SellerState state = SellerState.Active)
+    {
+        var token = InvitationTokens.New();
+        var seller = Seller.Create(Unique("Team")[..20], "BR", DateTimeOffset.UtcNow.AddDays(-1));
+        seller.State = state;
+        Member.Create(seller, Guid.NewGuid(), "Olga", $"{Unique("olga")}@example.com", MemberRole.Owner,
+            seller.CreatedAt);
+        var invitation = MemberInvitation.Create(seller, email, role, InvitationTokens.Hash(token),
+            HeimdallInvitationResult.Sent, Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(-1));
+
+        await using var scope = server.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        context.Sellers.Add(seller);
+        context.MemberInvitations.Add(invitation);
+        await context.SaveChangesAsync(Token);
+
+        return (token, seller);
+    }
+
+    [FunctionalFact]
+    public async Task GivenAMemberInvitationsLink_WhenRead_ThenItNamesTheSellerAndTheRole()
+    {
+        // Given
+        using var server = StartServer();
+        var email = $"{Unique("join-read")}@example.com";
+        var (token, seller) = await InviteMemberAsync(server, email, MemberRole.Viewer);
+
+        // When
+        var response = await server.Client.SendAsync(Request(HttpMethod.Get, $"/api/invitations/{token}", null), Token);
+
+        // Then
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var data = (await JsonAsync(response)).GetProperty("data");
+        Assert.Equal("Member", data.GetProperty("kind").GetString());
+        Assert.Equal(email, data.GetProperty("email").GetString());
+        Assert.Equal(seller.Name, data.GetProperty("sellerName").GetString());
+        Assert.Equal("Viewer", data.GetProperty("role").GetString());
+    }
+
+    [FunctionalFact]
+    public async Task GivenTheInvitee_WhenTheyAcceptAMemberInvitation_ThenTheyJoinInItsRoleAndSeeItListed()
+    {
+        // Given
+        using var server = StartServer();
+        var email = $"{Unique("joiner")}@example.com";
+        var (invitation, seller) = await InviteMemberAsync(server, email, MemberRole.Admin);
+        var identity = Guid.NewGuid();
+        HeimdallKnows(identity, email);
+        var person = Fixture.IssueToken(identity);
+
+        // When
+        var accepted = await AcceptAsync(server, invitation, person, new { });
+        var listed = await server.Client.SendAsync(Request(HttpMethod.Get, "/api/me/sellers", person), Token);
+
+        // Then
+        Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
+        var joined = (await JsonAsync(accepted)).GetProperty("data");
+        Assert.Equal(seller.PublicId.ToString(), joined.GetProperty("sellerId").GetString());
+        Assert.Equal("Admin", joined.GetProperty("role").GetString());
+        var mine = Assert.Single((await JsonAsync(listed)).GetProperty("data").GetProperty("sellers").EnumerateArray());
+        Assert.Equal(seller.PublicId.ToString(), mine.GetProperty("sellerId").GetString());
+        Assert.Equal("Admin", mine.GetProperty("role").GetString());
+
+        await using var scope = server.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(InvitationState.Accepted, await context.MemberInvitations
+            .Where(x => x.Email == email).Select(x => x.State).SingleAsync(Token));
+        Assert.Equal(2, await context.Members.CountAsync(x => x.Seller.PublicId == seller.PublicId, Token));
+    }
+
+    [FunctionalFact]
+    public async Task GivenTheInviteeAcceptingTwiceAtOnce_WhenBothArrive_ThenOneMembershipExistsAndTheOtherIsRefused()
+    {
+        // Given
+        using var server = StartServer();
+        var email = $"{Unique("join-twice")}@example.com";
+        var (invitation, _) = await InviteMemberAsync(server, email, MemberRole.Viewer, SellerState.Suspended);
+        var identity = Guid.NewGuid();
+        HeimdallKnows(identity, email);
+        var person = Fixture.IssueToken(identity);
+
+        // When
+        var responses = await Task.WhenAll(AcceptAsync(server, invitation, person, new { }),
+            AcceptAsync(server, invitation, person, new { }));
+
+        // Then
+        Assert.Equal([HttpStatusCode.Created, HttpStatusCode.Conflict],
+            responses.Select(response => response.StatusCode).Order());
+        var refused = responses.Single(response => response.StatusCode == HttpStatusCode.Conflict);
+        Assert.Equal([MemberInvitationMessages.AlreadyAccepted], Errors(await JsonAsync(refused)));
+        await using var scope = server.Services.CreateAsyncScope();
+        Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<AppDbContext>().Members
+            .CountAsync(x => x.HeimdallIdentityId == identity, Token));
+    }
+
+    [FunctionalFact]
+    public async Task GivenSomeoneSignedInWithAnotherAddress_WhenTheyAcceptAMemberInvitation_ThenItIsForbidden()
+    {
+        // Given
+        using var server = StartServer();
+        var (invitation, _) = await InviteMemberAsync(server, $"{Unique("join-other")}@example.com", MemberRole.Admin);
+        var identity = Guid.NewGuid();
+        HeimdallKnows(identity, "someone-else@example.com");
+
+        // When
+        var response = await AcceptAsync(server, invitation, Fixture.IssueToken(identity), new { });
+
+        // Then
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal([InvitationMessages.OtherAddress], Errors(await JsonAsync(response)));
+    }
 }

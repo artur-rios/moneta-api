@@ -38,6 +38,7 @@ public static class CommandRegistration
         // UC-02.
         services.AddScoped<MemberProfiles>();
         services.AddScoped<IValidator<AcceptSellerInvitationCommand>, AcceptSellerInvitationCommandValidator>();
+        services.AddScoped<AcceptMemberInvitation>();
         services.AddScoped<ICommandHandlerAsync<AcceptSellerInvitationCommand, SellerMembershipCommandOutput>,
             AcceptSellerInvitationCommandHandler>();
 

@@ -82,6 +82,7 @@ public static class InfrastructureRegistration
         services.AddScoped<IScheduledJob, SendQueuedEmailsJob>();
 
         services.AddScoped<ISellerInvitationAcceptance, SellerInvitationAcceptance>();
+        services.AddScoped<IMemberInvitationAcceptance, MemberInvitationAcceptance>();
 
         services.AddSingleton(settings.RateLimits);
         services.AddSingleton<ITargetRateLimiter, TargetRateLimiter>();

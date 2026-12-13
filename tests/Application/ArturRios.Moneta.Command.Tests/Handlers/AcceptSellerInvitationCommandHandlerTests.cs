@@ -23,6 +23,8 @@ public class AcceptSellerInvitationCommandHandlerTests
     private readonly AsyncFakeRepository<SellerInvitation, long> _invitations = new();
     private readonly Mock<IHeimdallClient> _heimdall = new();
     private readonly Mock<ISellerInvitationAcceptance> _acceptance = new();
+    private readonly AsyncFakeRepository<MemberInvitation, long> _memberInvitations = new();
+    private readonly Mock<IMemberInvitationAcceptance> _joining = new();
     private readonly Guid _identity = Guid.NewGuid();
     private Seller? _accepted;
 
@@ -39,7 +41,8 @@ public class AcceptSellerInvitationCommandHandlerTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private AcceptSellerInvitationCommandHandler Handler() =>
-        new(_invitations, _heimdall.Object, _acceptance.Object, new AcceptSellerInvitationCommandValidator(), _clock);
+        new(_invitations, _heimdall.Object, _acceptance.Object, new AcceptSellerInvitationCommandValidator(),
+            new AcceptMemberInvitation(_memberInvitations, _heimdall.Object, _joining.Object, _clock), _clock);
 
     private void Person(string? name, string? email, int status = 200) =>
         _heimdall.Setup(x => x.GetPersonAsync(_identity, AccessToken, It.IsAny<CancellationToken>()))
@@ -259,5 +262,27 @@ public class AcceptSellerInvitationCommandHandlerTests
 
         // Then
         Assert.Equal([SellerInvitationMessages.AlreadyAccepted], result.Errors);
+    }
+
+    [UnitFact]
+    public async Task GivenAMemberInvitationsLink_WhenAcceptedWithoutNameOrCountry_ThenThePersonJoinsItsSeller()
+    {
+        // Given
+        var token = InvitationTokens.New();
+        var seller = Seller.Create("Olga's Shop", "BR", _clock.GetUtcNow().AddDays(-30));
+        await _memberInvitations.CreateAsync(MemberInvitation.Create(seller, "ada@example.com", MemberRole.Admin,
+            InvitationTokens.Hash(token), HeimdallInvitationResult.Sent, Guid.NewGuid(), _clock.GetUtcNow()), Token);
+        _joining.Setup(x => x.TryAcceptAsync(It.IsAny<MemberInvitation>(), It.IsAny<Member>(),
+            It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        // When
+        var result = await Handler().HandleAsync(Command(token, null, null), Token);
+
+        // Then
+        Assert.True(result.Success);
+        Assert.Equal([InvitationMessages.SellerJoined], result.Messages);
+        Assert.Equal(seller.PublicId, result.Data!.SellerId);
+        Assert.Equal(MemberRole.Admin, result.Data.Role);
+        AssertNothingCreated();
     }
 }

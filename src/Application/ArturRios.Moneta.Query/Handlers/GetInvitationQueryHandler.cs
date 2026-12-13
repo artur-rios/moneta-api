@@ -16,6 +16,7 @@ namespace ArturRios.Moneta.Query.Handlers;
 /// </summary>
 public class GetInvitationQueryHandler(
     IAsyncReadOnlyRepository<SellerInvitation, long> invitations,
+    IAsyncReadOnlyRepository<MemberInvitation, long> memberInvitations,
     TimeProvider clock) : IQueryHandlerAsync<GetInvitationQuery, InvitationQueryOutput>
 {
     public async Task<DataOutput<InvitationQueryOutput?>> HandleAsync(GetInvitationQuery query,
@@ -34,7 +35,7 @@ public class GetInvitationQueryHandler(
 
         if (invitation is null)
         {
-            return output.WithError(InvitationMessages.NotFound);
+            return await MemberInvitationAsync(hash, output, cancellationToken);
         }
 
         if (SellerInvitationMessages.UnusableBecause(invitation.StateAt(clock.GetUtcNow())) is { } unusable)
@@ -49,4 +50,33 @@ public class GetInvitationQueryHandler(
             ExpiresAt = invitation.ExpiresAt
         }).WithMessage(InvitationMessages.Retrieved);
     }
+
+    /// <summary>UC-05 step 1: a member invitation's link names the seller and the role offered.</summary>
+    private async Task<DataOutput<InvitationQueryOutput?>> MemberInvitationAsync(byte[] hash,
+        DataOutput<InvitationQueryOutput?> output, CancellationToken cancellationToken)
+    {
+        var invitation = await memberInvitations.Query()
+            .Include(x => x.Seller)
+            .FirstOrDefaultAsync(x => x.TokenHash.SequenceEqual(hash), cancellationToken);
+
+        if (invitation is null)
+        {
+            return output.WithError(InvitationMessages.NotFound);
+        }
+
+        if (SellerInvitationMessages.UnusableBecause(invitation.StateAt(clock.GetUtcNow())) is { } unusable)
+        {
+            return output.WithError(unusable);
+        }
+
+        return output.WithData(new InvitationQueryOutput
+        {
+            Kind = InvitationKind.Member,
+            Email = invitation.Email,
+            ExpiresAt = invitation.ExpiresAt,
+            SellerName = invitation.Seller.Name,
+            Role = invitation.Role
+        }).WithMessage(InvitationMessages.Retrieved);
+    }
+
 }
