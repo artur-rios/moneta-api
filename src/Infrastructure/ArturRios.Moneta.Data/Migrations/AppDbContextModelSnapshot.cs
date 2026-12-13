@@ -22,6 +22,55 @@ namespace ArturRios.Moneta.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.ChangeEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("Actor")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor");
+
+                    b.Property<string>("After")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("after");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("Before")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("before");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("record_id");
+
+                    b.Property<string>("RecordKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("record_kind");
+
+                    b.Property<long>("SellerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("seller_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_change_entry");
+
+                    b.HasIndex("SellerId", "At")
+                        .HasDatabaseName("ix_change_entry_seller_id_at");
+
+                    b.ToTable("change_entry", (string)null);
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Member", b =>
                 {
                     b.Property<long>("Id")
@@ -305,6 +354,18 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.ToTable("seller_invitation", (string)null);
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.ChangeEntry", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Seller", "Seller")
+                        .WithMany("Changes")
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_change_entry_seller_seller_id");
+
+                    b.Navigation("Seller");
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Member", b =>
                 {
                     b.HasOne("ArturRios.Moneta.Domain.Entities.Seller", "Seller")
@@ -330,6 +391,8 @@ namespace ArturRios.Moneta.Data.Migrations
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Seller", b =>
                 {
+                    b.Navigation("Changes");
+
                     b.Navigation("Members");
                 });
 #pragma warning restore 612, 618

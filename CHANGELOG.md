@@ -38,3 +38,7 @@ All notable changes to this project are documented here. The format follows
   record is read with their own token. One seller however often the form is sent.
 - `GET /api/me/sellers`: the sellers the signed-in person is a member of, with their role.
 - Members' names and emails follow Heimdall's, copied at each sign-in.
+- Suspending and reactivating sellers (UC-03, moneta-docs#4): `GET /api/platform/sellers` lists the sellers by
+  name with their state, creation date and number of members, and nothing inside them;
+  `POST /api/platform/sellers/{id}/suspend` and `/reactivate`, for the platform admin alone, change the state and
+  record it in the seller's change history.
