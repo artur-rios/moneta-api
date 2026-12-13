@@ -7,5 +7,8 @@ public enum SellerPermission
     Read,
 
     /// <summary>Invite, change and remove members: Owners.</summary>
-    ManageMembers
+    ManageMembers,
+
+    /// <summary>Leave the seller: every role, even while it is suspended (UC-06 AF-07).</summary>
+    Leave
 }

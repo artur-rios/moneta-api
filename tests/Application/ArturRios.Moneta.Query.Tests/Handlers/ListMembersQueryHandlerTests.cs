@@ -32,7 +32,7 @@ public class ListMembersQueryHandlerTests
 
     private void Add(Member member) => _members.CreateAsync(member, Token).GetAwaiter().GetResult();
 
-    private ListMembersQueryHandler Handler() => new(_members, _invitations, new SellerAccess(_members), _clock);
+    private ListMembersQueryHandler Handler() => new(_members, _invitations, new SellerAccess(_members, new AsyncFakeRepository<FormerMember, long>()), _clock);
 
     private async Task<MemberInvitation> InvitationAsync(string email, DateTimeOffset createdAt, Seller? seller = null)
     {
