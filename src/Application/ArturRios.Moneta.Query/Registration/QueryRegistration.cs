@@ -34,6 +34,8 @@ public static class QueryRegistration
 
         // UC-04.
         services.AddScoped<IQueryHandlerAsync<ListMembersQuery, MembersQueryOutput>, ListMembersQueryHandler>();
+        services.AddScoped<IQueryHandlerAsync<GetSellerSettingsQuery, SellerSettingsQueryOutput>,
+            GetSellerSettingsQueryHandler>();
 
         return services;
     }
