@@ -64,3 +64,15 @@ All notable changes to this project are documented here. The format follows
   valid CNPJ, numeric or alphanumeric, or CPF for a Brazilian seller, stored without punctuation), suspension period
   (1 to 90 days), retention period (5 to 100 years) and whether customers may type coupon codes. Each invalid field is
   named in a `400`; clearing the tax number while invoices are on is a `409`. Each change enters the change history.
+- `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
+  instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
+
+### Removed
+
+- `MONETA_EMAIL_FROM_ADDRESS`: Hermes sends every message from the sender of the client the API key belongs to, so
+  the setting was checked but never used. An environment that still sets it starts as before.
+
+### Fixed
+
+- Without `MONETA_TRUSTED_PROXIES`, `X-Forwarded-For` was believed from any caller, who could choose the address it
+  was rate limited under; it is now ignored.

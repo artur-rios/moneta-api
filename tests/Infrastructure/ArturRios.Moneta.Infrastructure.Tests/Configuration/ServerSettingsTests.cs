@@ -97,7 +97,6 @@ public class ServerSettingsTests
             "MONETA_CUSTOMER_SESSION_SIGNING_KEY is not set",
             "MONETA_HERMES_BASE_URL is not set",
             "MONETA_HERMES_API_KEY is not set",
-            "MONETA_EMAIL_FROM_ADDRESS is not set",
             "MONETA_UI_BASE_URL is not set",
             "MONETA_API_PUBLIC_URL is not set"
         ], settings.Problems);
@@ -207,19 +206,46 @@ public class ServerSettingsTests
         Assert.Equal(Guid.Parse(TestSettings.HeimdallApplicationId), settings.Heimdall.ApplicationId);
         Assert.Null(settings.Heimdall.CallerKey);
         Assert.Equal(new Uri("http://hermes.test/"), settings.Hermes.BaseUrl);
-        Assert.Equal("billing@moneta.test", settings.Hermes.FromAddress);
     }
 
     [UnitTheory]
+    [InlineData("billing@moneta.test")]
     [InlineData("not an address")]
-    [InlineData("Billing <billing@moneta.test>")]
-    public void GivenAFromAddressThatIsNotOneAddress_WhenRead_ThenItIsAProblem(string value)
+    public void GivenTheRetiredSenderAddressStillSet_WhenRead_ThenItIsIgnored(string value)
     {
+        // Hermes sends from the sender of the client the API key belongs to, so Moneta no longer reads one; an
+        // environment that still sets the variable starts as before.
+
         // Act
         var settings = TestSettings.Read(TestSettings.ValidWith("MONETA_EMAIL_FROM_ADDRESS", value));
 
         // Assert
-        Assert.Equal("MONETA_EMAIL_FROM_ADDRESS is not one e-mail address", Assert.Single(settings.Problems));
+        Assert.True(settings.IsValid, string.Join("; ", settings.Problems));
+    }
+
+    [UnitTheory]
+    [InlineData("true", true)]
+    [InlineData("True", true)]
+    [InlineData("false", false)]
+    [InlineData(null, false)]
+    public void GivenTheCloudflareSetting_WhenRead_ThenItSaysWhetherCloudflareIsInFront(string? value, bool expected)
+    {
+        // Act
+        var settings = TestSettings.Read(TestSettings.ValidWith("MONETA_CLOUDFLARE_PROXIED", value));
+
+        // Assert
+        Assert.True(settings.IsValid, string.Join("; ", settings.Problems));
+        Assert.Equal(expected, settings.BehindCloudflare);
+    }
+
+    [UnitFact]
+    public void GivenACloudflareSettingThatIsNotABoolean_WhenRead_ThenItIsAProblem()
+    {
+        // Act
+        var settings = TestSettings.Read(TestSettings.ValidWith("MONETA_CLOUDFLARE_PROXIED", "yes"));
+
+        // Assert
+        Assert.Equal("MONETA_CLOUDFLARE_PROXIED is neither true nor false", Assert.Single(settings.Problems));
     }
 
     [UnitFact]

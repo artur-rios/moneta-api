@@ -1,4 +1,3 @@
-using System.Net.Mail;
 
 namespace ArturRios.Moneta.Infrastructure.Configuration;
 
@@ -44,24 +43,20 @@ public sealed record HeimdallSettings(
         uri.AbsoluteUri.EndsWith('/') ? uri : new Uri(uri.AbsoluteUri + "/");
 }
 
-/// <summary>How Moneta reaches Hermes: its address, Moneta's API key there, and the address Moneta's e-mails come from.</summary>
-public sealed record HermesSettings(Uri BaseUrl, string ApiKey, string FromAddress)
+/// <summary>
+///     How Moneta reaches Hermes: its address and Moneta's API key there. Hermes sends every message from the sender
+///     of the client the key belongs to, so the address Moneta's e-mails come from is set in Hermes, not here.
+/// </summary>
+public sealed record HermesSettings(Uri BaseUrl, string ApiKey)
 {
     public const string BaseUrlVariable = "MONETA_HERMES_BASE_URL";
     public const string ApiKeyVariable = "MONETA_HERMES_API_KEY";
-    public const string FromAddressVariable = "MONETA_EMAIL_FROM_ADDRESS";
 
     public static HermesSettings Read(SettingsReader settings)
     {
         var baseUrl = HeimdallSettings.WithTrailingSlash(settings.RequiredHttpUri(BaseUrlVariable));
         var apiKey = settings.Required(ApiKeyVariable);
-        var from = settings.Required(FromAddressVariable);
 
-        if (from.Length > 0 && !(MailAddress.TryCreate(from, out var address) && address.Address == from))
-        {
-            settings.Problem(FromAddressVariable, "is not one e-mail address");
-        }
-
-        return new HermesSettings(baseUrl, apiKey, from);
+        return new HermesSettings(baseUrl, apiKey);
     }
 }
