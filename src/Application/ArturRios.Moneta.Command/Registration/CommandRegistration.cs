@@ -62,9 +62,17 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<RevokeMemberInvitationCommand, MemberInvitationCommandOutput>,
             RevokeMemberInvitationCommandHandler>();
 
+        services.AddScoped<PaymentCredentialCheck>();
+
         // UC-08.
         services.AddScoped<ICommandHandlerAsync<ConnectPaymentAccountCommand, PaymentAccountCommandOutput>,
             ConnectPaymentAccountCommandHandler>();
+
+        // UC-10.
+        services.AddScoped<ICommandHandlerAsync<ReplacePaymentCredentialsCommand, PaymentAccountCommandOutput>,
+            ReplacePaymentCredentialsCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<RemovePaymentAccountCommand, PaymentAccountCommandOutput>,
+            RemovePaymentAccountCommandHandler>();
 
         // UC-09.
         services.AddScoped<ICommandHandlerAsync<ChangePaymentOrdersCommand, PaymentOrdersCommandOutput>,

@@ -32,7 +32,7 @@ public class ConnectPaymentAccountCommandHandlerTests
 
     private ConnectPaymentAccountCommandHandler Handler(TestGatewayFactory? factory = null) =>
         new(new SellerAccess(_members, new AsyncFakeRepository<FormerMember, long>()), new TestCatalog(factory ?? _factory),
-            _accounts, _modes, new TestProtector(), _connections, new TestAddresses(), _clock);
+            _accounts, new PaymentCredentialCheck(_modes, new TestProtector()), _connections, new TestAddresses(), _clock);
 
     private async Task MemberAsync(MemberRole role = MemberRole.Owner)
     {
