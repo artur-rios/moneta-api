@@ -47,6 +47,9 @@ public static class QueryRegistration
         services.AddScoped<IQueryHandlerAsync<ListPaymentOrdersQuery, PaymentOrdersQueryOutput>,
             ListPaymentOrdersQueryHandler>();
 
+        // UC-16.
+        services.AddScoped<IQueryHandlerAsync<ListProductsQuery, ProductsQueryOutput>, ListProductsQueryHandler>();
+
         return services;
     }
 }

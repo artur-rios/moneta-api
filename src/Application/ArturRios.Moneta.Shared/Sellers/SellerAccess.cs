@@ -60,6 +60,7 @@ public class SellerAccess(
         SellerPermission.Leave => true,
         SellerPermission.ManageSettings => role is MemberRole.Owner or MemberRole.Admin,
         SellerPermission.ManagePaymentAccounts => role == MemberRole.Owner,
+        SellerPermission.ManageCatalogue => role is MemberRole.Owner or MemberRole.Admin,
         _ => false
     };
 }

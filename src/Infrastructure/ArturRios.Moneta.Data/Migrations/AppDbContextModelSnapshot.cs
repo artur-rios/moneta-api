@@ -448,6 +448,58 @@ namespace ArturRios.Moneta.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Product", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<long>("SellerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("seller_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_product");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_product_public_id");
+
+                    b.HasIndex("SellerId")
+                        .HasDatabaseName("ix_product_seller_id");
+
+                    b.ToTable("product", (string)null);
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Seller", b =>
                 {
                     b.Property<long>("Id")
@@ -692,6 +744,18 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasConstraintName("fk_payment_order_entry_seller_seller_id");
 
                     b.Navigation("PaymentAccount");
+                });
+
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Product", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Seller", "Seller")
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_product_seller_seller_id");
+
+                    b.Navigation("Seller");
                 });
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.SellerInvitation", b =>

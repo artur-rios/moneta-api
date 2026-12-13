@@ -15,6 +15,9 @@ public enum SellerPermission
     /// <summary>Connect, order, replace and remove payment accounts: Owners (UC-08 to UC-10, BR-05).</summary>
     ManagePaymentAccounts,
 
+    /// <summary>Create, change and archive products, prices and coupons: Owners and Admins (UC-16 to UC-18, BR-05).</summary>
+    ManageCatalogue,
+
     /// <summary>Leave the seller: every role, even while it is suspended (UC-06 AF-07).</summary>
     Leave
 }
