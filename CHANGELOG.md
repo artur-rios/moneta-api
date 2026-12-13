@@ -64,6 +64,14 @@ All notable changes to this project are documented here. The format follows
   valid CNPJ, numeric or alphanumeric, or CPF for a Brazilian seller, stored without punctuation), suspension period
   (1 to 90 days), retention period (5 to 100 years) and whether customers may type coupon codes. Each invalid field is
   named in a `400`; clearing the tax number while invoices are on is a `409`. Each change enters the change history.
+- Connecting a payment account (UC-08, moneta-docs#9): `POST /api/sellers/{sellerId}/payment-accounts` for a seller's
+  Owners while it is active, and `GET /api/sellers/{sellerId}/payment-accounts` for any member. The company is asked
+  to accept the credentials before anything is saved (`422` when it refuses them, `503` when it cannot be reached);
+  they are stored encrypted under the master key, re-encrypted by `--rotate-secrets`, and only ever shown by the last
+  four characters of each secret. Live credentials are refused outside production, and a sandbox's in production,
+  where the company's keys say which. One active account per company; it goes last in every payment order it can
+  serve (cards in BRL and USD in this release), and its notification address is shown to register at the company.
+  `GET /api/payment-companies` lists the companies and the credentials each asks for: Stripe only, for now.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 
