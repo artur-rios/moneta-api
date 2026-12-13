@@ -86,7 +86,10 @@ public class Startup : WebApiStartup
         var metrics = new MetricsOptions(settings.MetricsPort);
 
         builder.Services.AddSingleton(settings);
-        builder.Services.AddSingleton<IStartupFilter>(new EdgePipeline(metrics));
+        var forwarding = new TrustedForwardedHeaders(
+            settings.TrustedProxies, settings.TrustedNetworks, settings.BehindCloudflare);
+
+        builder.Services.AddSingleton<IStartupFilter>(new EdgePipeline(metrics, forwarding));
         builder.Services.AddPostgreSqlProvider();
         builder.Services.AddDataConfigFromEnvironment<AppDbContext>(DatabaseSettings.Prefix);
         builder.Services.AddCommandHandlers();
@@ -97,7 +100,7 @@ public class Startup : WebApiStartup
         builder.Services.AddMonetaRateLimiting(settings.RateLimits);
 
         AddAuthentication(builder.Services);
-        AddForwardedHeaders(builder.Services, settings);
+        AddForwardedHeaders(builder.Services, forwarding);
         AddCors(builder.Services, settings);
 
         Log.Information("Metrics are {Metrics}; the scheduler is {Scheduler}",
@@ -120,34 +123,25 @@ public class Startup : WebApiStartup
     }
 
     /// <summary>
-    ///     Believes <c>X-Forwarded-For</c> and <c>X-Forwarded-Proto</c> from <c>MONETA_TRUSTED_PROXIES</c> only. Without
-    ///     one, every caller is seen as the proxy's address, hence the warning.
+    ///     Believes <c>X-Forwarded-For</c> and <c>X-Forwarded-Proto</c> from <c>MONETA_TRUSTED_PROXIES</c> only (see
+    ///     <see cref="TrustedForwardedHeaders" />). Without one, every caller is seen as the proxy's address, hence the
+    ///     warning.
     /// </summary>
-    private static void AddForwardedHeaders(IServiceCollection services, ServerSettings settings)
+    private static void AddForwardedHeaders(IServiceCollection services, TrustedForwardedHeaders forwarding)
     {
-        if (settings.TrustedProxies.Count == 0 && settings.TrustedNetworks.Count == 0)
+        if (!forwarding.Configured)
         {
             Log.Warning(
                 "No trusted proxy is configured ({Variable}); behind a reverse proxy every caller will be rate " +
                 "limited and logged under the proxy's address", ServerSettings.TrustedProxiesVariable);
         }
-
-        services.Configure<ForwardedHeadersOptions>(options =>
+        else if (forwarding.KeepsOnlyTheVisitor)
         {
-            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-            options.KnownProxies.Clear();
-            options.KnownIPNetworks.Clear();
+            Log.Information("Behind Cloudflare ({Variable}): callers are read from the entry before the edge",
+                ServerSettings.CloudflareProxiedVariable);
+        }
 
-            foreach (var proxy in settings.TrustedProxies)
-            {
-                options.KnownProxies.Add(proxy);
-            }
-
-            foreach (var network in settings.TrustedNetworks)
-            {
-                options.KnownIPNetworks.Add(network);
-            }
-        });
+        services.Configure<ForwardedHeadersOptions>(forwarding.Apply);
     }
 
     /// <summary>

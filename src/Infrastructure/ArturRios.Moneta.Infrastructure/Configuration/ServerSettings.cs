@@ -20,6 +20,12 @@ public sealed class ServerSettings
     /// </summary>
     public const string TrustedProxiesVariable = "MONETA_TRUSTED_PROXIES";
 
+    /// <summary>
+    ///     <c>true</c> when Cloudflare's proxy stands in front of the trusted proxy: the visitor is then the entry of
+    ///     <c>X-Forwarded-For</c> just before the last, which is a Cloudflare address shared by unrelated visitors.
+    /// </summary>
+    public const string CloudflareProxiedVariable = "MONETA_CLOUDFLARE_PROXIED";
+
     public const int DefaultMetricsPort = 9464;
     public const int DefaultLogRetentionDays = 30;
 
@@ -48,6 +54,9 @@ public sealed class ServerSettings
     public IReadOnlyList<IPAddress> TrustedProxies { get; init; } = [];
     public IReadOnlyList<System.Net.IPNetwork> TrustedNetworks { get; init; } = [];
 
+    /// <summary>Whether <see cref="CloudflareProxiedVariable" /> says Cloudflare's proxy is in front.</summary>
+    public bool BehindCloudflare { get; init; }
+
     /// <summary>What is wrong with the settings; empty when the server may start.</summary>
     public IReadOnlyList<string> Problems { get; init; } = [];
 
@@ -74,6 +83,7 @@ public sealed class ServerSettings
         var metricsPort = (int)settings.Number(MetricsPortVariable, DefaultMetricsPort, 0, 65535);
         var origins = ReadOrigins(settings);
         var (proxies, networks) = ReadProxies(settings);
+        var behindCloudflare = settings.Flag(CloudflareProxiedVariable, false);
 
         return new ServerSettings
         {
@@ -95,6 +105,7 @@ public sealed class ServerSettings
             CorsOrigins = origins,
             TrustedProxies = proxies,
             TrustedNetworks = networks,
+            BehindCloudflare = behindCloudflare,
             Problems = [.. settings.Problems]
         };
     }

@@ -51,7 +51,7 @@ dotnet ArturRios.Moneta.WebApi.dll --rotate-secrets           # re-encrypt the s
 | Secrets at rest | `MONETA_SECRETS_KEY` (secret, 256 bits in base64), `MONETA_SECRETS_KEY_VERSION`, `MONETA_SECRETS_KEY_PREVIOUS`, `MONETA_SECRETS_KEY_PREVIOUS_VERSION` | the first two required; the previous pair only during a rotation |
 | Heimdall | `MONETA_HEIMDALL_BASE_URL`, `MONETA_HEIMDALL_SCOPE_ID`, `MONETA_HEIMDALL_JWKS_URL`, `MONETA_HEIMDALL_TOKEN_ISSUER`, `MONETA_HEIMDALL_TOKEN_AUDIENCE`, `MONETA_HEIMDALL_APPLICATION_ID`, `MONETA_HEIMDALL_APPLICATION_SECRET` (secret), `MONETA_HEIMDALL_CALLER_KEY` (secret) | required, but the caller key (optional, 32 characters at least) |
 | Customer sessions | `MONETA_CUSTOMER_SESSION_SIGNING_KEY` (secret, 32 characters at least), `MONETA_CUSTOMER_SESSION_SIGNING_KEY_PREVIOUS` (secret), `MONETA_CUSTOMER_LINK_MINUTES`, `MONETA_CUSTOMER_SESSION_IDLE_MINUTES` | the key required; 15 and 30 minutes |
-| Hermes | `MONETA_HERMES_BASE_URL`, `MONETA_HERMES_API_KEY` (secret), `MONETA_EMAIL_FROM_ADDRESS` | required |
+| Hermes | `MONETA_HERMES_BASE_URL`, `MONETA_HERMES_API_KEY` (secret) | required |
 | Public addresses | `MONETA_UI_BASE_URL`, `MONETA_API_PUBLIC_URL` | required |
 | Scheduler | `MONETA_SCHEDULER_ENABLED`, `MONETA_SCHEDULER_INTERVAL_SECONDS` | `true`, 60 |
 | Billing timing | `MONETA_PIX_CHARGE_DAYS_AHEAD`, `MONETA_YEARLY_RENEWAL_REMINDER_DAYS` | 5, 7 |
@@ -59,11 +59,15 @@ dotnet ArturRios.Moneta.WebApi.dll --rotate-secrets           # re-encrypt the s
 | Idempotency | `MONETA_IDEMPOTENCY_RETENTION_HOURS` | 24 |
 | Outbound HTTP | `MONETA_HTTP_TIMEOUT_SECONDS`, `MONETA_HTTP_MAX_RESPONSE_BYTES` | 10, 1 MiB |
 | Rate limits | `MONETA_RATE_LIMIT_ADDRESS_PERMIT_LIMIT`, `…_ADDRESS_WINDOW_SECONDS`, `…_TARGET_PERMIT_LIMIT`, `…_TARGET_WINDOW_SECONDS` | 20 per 60 s per address, 5 per 300 s per target |
-| Server | `MONETA_LOG_PATH`, `MONETA_LOG_RETENTION_DAYS`, `MONETA_METRICS_PORT` (`0` turns metrics off), `MONETA_CORS_ORIGINS`, `MONETA_TRUSTED_PROXIES` | `logs`, 30, 9464, none, none |
+| Server | `MONETA_LOG_PATH`, `MONETA_LOG_RETENTION_DAYS`, `MONETA_METRICS_PORT` (`0` turns metrics off), `MONETA_CORS_ORIGINS`, `MONETA_TRUSTED_PROXIES`, `MONETA_CLOUDFLARE_PROXIED` | `logs`, 30, 9464, none, none, `false` |
 
 `MONETA_CORS_ORIGINS` lists moneta-ui's origins, comma-separated. `MONETA_TRUSTED_PROXIES` lists the reverse
 proxies, as addresses or networks (`10.0.0.0/8`), whose `X-Forwarded-For` the API believes: the rate limits count
-the address it names.
+the address it names. With none, the header is ignored. Set `MONETA_CLOUDFLARE_PROXIED=true` when Cloudflare's proxy
+stands in front of them, so the visitor Cloudflare reports is counted rather than its edge address, which unrelated
+visitors share.
+
+Moneta's e-mails come from the sender of the Hermes client its API key belongs to: the address is set in Hermes.
 
 ### Rotating the secrets key
 

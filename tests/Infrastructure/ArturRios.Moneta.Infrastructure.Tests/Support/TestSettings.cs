@@ -37,7 +37,6 @@ public static class TestSettings
         ["MONETA_CUSTOMER_SESSION_SIGNING_KEY"] = CustomerSessionSigningKey,
         ["MONETA_HERMES_BASE_URL"] = "http://hermes.test",
         ["MONETA_HERMES_API_KEY"] = HermesApiKey,
-        ["MONETA_EMAIL_FROM_ADDRESS"] = "billing@moneta.test",
         ["MONETA_UI_BASE_URL"] = "https://moneta.test/",
         ["MONETA_API_PUBLIC_URL"] = "https://moneta-api.test/"
     };

@@ -78,7 +78,6 @@ public sealed class FunctionalFixture : IAsyncLifetime
             ["MONETA_CUSTOMER_SESSION_SIGNING_KEY"] = "functional-tests-customer-session-signing-key",
             ["MONETA_HERMES_BASE_URL"] = Hermes.BaseUrl.ToString(),
             ["MONETA_HERMES_API_KEY"] = "functional-tests-hermes-api-key",
-            ["MONETA_EMAIL_FROM_ADDRESS"] = "billing@moneta.functional.test",
             ["MONETA_UI_BASE_URL"] = "https://moneta.functional.test/",
             ["MONETA_API_PUBLIC_URL"] = "https://moneta-api.functional.test/",
             ["MONETA_SCHEDULER_ENABLED"] = "false",
