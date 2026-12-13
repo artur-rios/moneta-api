@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="ArturRios.Data.Relational.Core" />
+    <PackageReference Include="ArturRios.Mediator" />
+    <PackageReference Include="ArturRios.Util" />
+    <!-- Declared although ArturRios.Data.Relational.Core also brings it: the handlers use EF Core's async
+         query operators directly, so it is a real dependency of this project. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Domain\ArturRios.Moneta.Domain\ArturRios.Moneta.Domain.csproj" />
+    <ProjectReference Include="..\ArturRios.Moneta.Shared\ArturRios.Moneta.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

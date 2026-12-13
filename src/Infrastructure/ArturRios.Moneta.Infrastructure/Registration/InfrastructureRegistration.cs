@@ -1,0 +1,88 @@
+using ArturRios.Billing.Stripe.Gateway;
+using ArturRios.Jwt;
+using ArturRios.Moneta.Infrastructure.Configuration;
+using ArturRios.Moneta.Infrastructure.Health;
+using ArturRios.Moneta.Infrastructure.Heimdall;
+using ArturRios.Moneta.Infrastructure.Hermes;
+using ArturRios.Moneta.Infrastructure.Http;
+using ArturRios.Moneta.Infrastructure.Payments;
+using ArturRios.Moneta.Infrastructure.RateLimiting;
+using ArturRios.Moneta.Infrastructure.Scheduling;
+using ArturRios.Moneta.Infrastructure.Secrets;
+using ArturRios.Moneta.Shared.Email;
+using ArturRios.Moneta.Shared.Health;
+using ArturRios.Moneta.Shared.Identity;
+using ArturRios.Moneta.Shared.Payments;
+using ArturRios.Moneta.Shared.RateLimiting;
+using ArturRios.Moneta.Shared.Secrets;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace ArturRios.Moneta.Infrastructure.Registration;
+
+public static class InfrastructureRegistration
+{
+    /// <summary>Registers what the infrastructure provides, from settings already checked.</summary>
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, ServerSettings settings)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddSingleton(settings.Secrets);
+        services.AddSingleton<AesGcmSecretProtector>();
+        services.AddSingleton<ISecretProtector>(provider => provider.GetRequiredService<AesGcmSecretProtector>());
+        services.AddScoped<SecretRotation>();
+
+        services.AddSingleton(settings.OutboundHttp);
+        services.AddSingleton(settings.Heimdall);
+        services.AddSingleton(settings.Hermes);
+
+        // One typed client per outside service (IR-06): bounded in time and size, no redirect followed, and none of
+        // the factory's request logging, which would write each address and status beside the client's own lines.
+        services.AddHttpClient<IHeimdallClient, HeimdallClient>(client =>
+            {
+                client.BaseAddress = settings.Heimdall.BaseUrl;
+                client.Timeout = settings.OutboundHttp.Timeout;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => OutboundHttp.CreateHandler(settings.OutboundHttp))
+            .RemoveAllLoggers();
+
+        // Heimdall's signing keys, fetched by their own client: HeimdallJwks bounds the fetch and the key set itself.
+        services.AddHttpClient(HeimdallJwks.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => OutboundHttp.CreateHandler(settings.OutboundHttp))
+            .RemoveAllLoggers();
+        services.AddSingleton(provider => new JwtHandler(provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<HeimdallJwks>();
+        services.AddSingleton<IHeimdallTokenReader, HeimdallTokenReader>();
+        services.AddSingleton(settings.CustomerSessions);
+
+        services.AddHttpClient<IHermesClient, HermesClient>(client =>
+            {
+                client.BaseAddress = settings.Hermes.BaseUrl;
+                client.Timeout = settings.OutboundHttp.Timeout;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => OutboundHttp.CreateHandler(settings.OutboundHttp))
+            .RemoveAllLoggers();
+
+        services.AddSingleton(settings.RateLimits);
+        services.AddSingleton<ITargetRateLimiter, TargetRateLimiter>();
+
+        services.AddSingleton(settings.Scheduler);
+        services.AddSingleton<SchedulerState>();
+        services.AddSingleton<SchedulerPass>();
+        services.AddHostedService<SchedulerService>();
+
+        // The health checks, in the order the reports list them (§5.2).
+        services.AddScoped<IServiceHealthCheck, DatabaseHealthCheck>();
+        services.AddScoped<IServiceHealthCheck, SecretsHealthCheck>();
+        services.AddScoped<IServiceHealthCheck, HeimdallHealthCheck>();
+        services.AddScoped<IServiceHealthCheck, HermesHealthCheck>();
+        services.AddScoped<IServiceHealthCheck, SchedulerHealthCheck>();
+
+        // The payment companies (IR-05): one gateway package each, referenced and registered here alone, so adding or
+        // dropping a company is this line and its package reference.
+        services.AddStripePaymentGatewayFactory();
+        services.AddSingleton<IPaymentGatewayCatalog, PaymentGatewayCatalog>();
+
+        return services;
+    }
+}

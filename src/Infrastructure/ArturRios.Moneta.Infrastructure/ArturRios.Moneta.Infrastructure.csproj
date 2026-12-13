@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- The HTTP client factory, hosted services and the rest of the server-side abstractions the clients, the
+         secrets and the scheduler are built on. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Each payment company's gateway package is referenced here and nowhere else (IR-05): adding or dropping a
+         company adds or removes this reference and its registration. -->
+    <PackageReference Include="ArturRios.Billing.Gateway" />
+    <PackageReference Include="ArturRios.Billing.Stripe.Gateway" />
+    <PackageReference Include="ArturRios.Jwt" />
+    <PackageReference Include="ArturRios.Util" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Domain\ArturRios.Moneta.Domain\ArturRios.Moneta.Domain.csproj" />
+    <ProjectReference Include="..\..\Application\ArturRios.Moneta.Shared\ArturRios.Moneta.Shared.csproj" />
+    <ProjectReference Include="..\ArturRios.Moneta.Data\ArturRios.Moneta.Data.csproj" />
+  </ItemGroup>
+
+</Project>
