@@ -48,6 +48,9 @@ public static class CommandRegistration
 
         // UC-04.
         services.AddScoped<SellerAccess>();
+        services.AddScoped<IValidator<UpdateSellerSettingsCommand>, UpdateSellerSettingsCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<UpdateSellerSettingsCommand, SellerSettingsCommandOutput>,
+            UpdateSellerSettingsCommandHandler>();
         services.AddScoped<IValidator<ChangeMemberRoleCommand>, ChangeMemberRoleCommandValidator>();
         services.AddScoped<ICommandHandlerAsync<ChangeMemberRoleCommand, MemberCommandOutput>,
             ChangeMemberRoleCommandHandler>();

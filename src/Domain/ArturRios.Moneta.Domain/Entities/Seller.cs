@@ -120,6 +120,54 @@ public class Seller : Entity<long>
             At = now
         };
 
+    /// <summary>
+    ///     Applies the settings an Owner or Admin saved (FR-ST-01 to FR-ST-07), validated by the caller, recorded with
+    ///     who and when (FR-RP-04); false when nothing changed. A new suspension period applies to subscriptions suspended
+    ///     from then on, which read it when they are suspended (FR-ST-05).
+    /// </summary>
+    public bool ChangeSettings(SellerSettings settings, Guid actor, DateTimeOffset now)
+    {
+        var after = settings with
+        {
+            Name = settings.Name.Trim(),
+            Country = settings.Country.Trim().ToUpperInvariant(),
+            TaxNumber = string.IsNullOrWhiteSpace(settings.TaxNumber)
+                ? null
+                : TaxNumbers.Normalize(settings.TaxNumber, settings.Country.Trim().ToUpperInvariant())
+        };
+        var before = Settings;
+
+        if (after == before)
+        {
+            return false;
+        }
+
+        Changes.Add(new ChangeEntry
+        {
+            Seller = this,
+            Actor = actor,
+            RecordKind = ChangeRecordKind.Settings,
+            RecordId = PublicId,
+            Before = JsonSerializer.Serialize(before, s_settingsJson),
+            After = JsonSerializer.Serialize(after, s_settingsJson),
+            At = now
+        });
+        Name = after.Name;
+        Country = after.Country;
+        TaxNumber = after.TaxNumber;
+        SuspensionDays = after.SuspensionDays;
+        RetentionYears = after.RetentionYears;
+        CustomerCouponCodes = after.CustomerCouponCodes;
+
+        return true;
+    }
+
+    /// <summary>The settings an Owner or Admin changes (UC-07).</summary>
+    public SellerSettings Settings =>
+        new(Name, Country, TaxNumber, SuspensionDays, RetentionYears, CustomerCouponCodes);
+
+    private static readonly JsonSerializerOptions s_settingsJson = new(JsonSerializerDefaults.Web);
+
     private static string RoleJson(MemberRole role) => JsonSerializer.Serialize(new { role = role.ToString() });
 
     private static string StateJson(SellerState state) => JsonSerializer.Serialize(new { state = state.ToString() });

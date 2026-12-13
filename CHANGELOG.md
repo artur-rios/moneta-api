@@ -59,3 +59,8 @@ All notable changes to this project are documented here. The format follows
   Each change enters the seller's change history.
 - A person removed from a seller, or who left it, is answered `403` "You are no longer a member of this seller." on
   every request to it, instead of `404`.
+- A seller's settings (UC-07, moneta-docs#8): `GET /api/sellers/{sellerId}/settings` to any member, and
+  `PUT /api/sellers/{sellerId}/settings` to its Owners and Admins while it is active: name, country, tax number (a
+  valid CNPJ, numeric or alphanumeric, or CPF for a Brazilian seller, stored without punctuation), suspension period
+  (1 to 90 days), retention period (5 to 100 years) and whether customers may type coupon codes. Each invalid field is
+  named in a `400`; clearing the tax number while invoices are on is a `409`. Each change enters the change history.

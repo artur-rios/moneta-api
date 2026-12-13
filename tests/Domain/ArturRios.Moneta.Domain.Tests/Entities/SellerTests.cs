@@ -200,4 +200,65 @@ public class SellerTests
         Assert.Null(entry.After);
         Assert.Equal(s_now.AddDays(1), entry.At);
     }
+
+    [UnitFact]
+    public void GivenNewSettings_WhenApplied_ThenTheyAreSavedAndRecordedBeforeAndAfter()
+    {
+        // Given
+        var seller = Seller.Create("Alpha", "BR", s_now);
+        var actor = Guid.NewGuid();
+
+        // When
+        var changed = seller.ChangeSettings(new SellerSettings(" Beta ", "US", "EIN 12-3456789", 45, 7, true), actor,
+            s_now.AddDays(1));
+
+        // Then
+        Assert.True(changed);
+        Assert.Equal("Beta", seller.Name);
+        Assert.Equal("US", seller.Country);
+        Assert.Equal("EIN 12-3456789", seller.TaxNumber);
+        Assert.Equal(45, seller.SuspensionDays);
+        Assert.Equal(7, seller.RetentionYears);
+        Assert.True(seller.CustomerCouponCodes);
+        var entry = Assert.Single(seller.Changes);
+        Assert.Equal(ChangeRecordKind.Settings, entry.RecordKind);
+        Assert.Equal(seller.PublicId, entry.RecordId);
+        Assert.Equal(actor, entry.Actor);
+        Assert.Equal(
+            """{"name":"Alpha","country":"BR","taxNumber":null,"suspensionDays":30,"retentionYears":5,"customerCouponCodes":false}""",
+            entry.Before);
+        Assert.Equal(
+            """{"name":"Beta","country":"US","taxNumber":"EIN 12-3456789","suspensionDays":45,"retentionYears":7,"customerCouponCodes":true}""",
+            entry.After);
+    }
+
+    [UnitFact]
+    public void GivenTheSameSettings_WhenApplied_ThenNothingIsRecorded()
+    {
+        // Given
+        var seller = Seller.Create("Alpha", "BR", s_now);
+
+        // When
+        var changed = seller.ChangeSettings(new SellerSettings("Alpha", "BR", null, 30, 5, false), Guid.NewGuid(), s_now);
+
+        // Then
+        Assert.False(changed);
+        Assert.Empty(seller.Changes);
+    }
+
+    [UnitFact]
+    public void GivenABrazilianSellersTaxNumber_WhenApplied_ThenItIsStoredWithoutPunctuationAndABlankOneIsCleared()
+    {
+        // Given
+        var seller = Seller.Create("Alpha", "BR", s_now);
+
+        // When
+        seller.ChangeSettings(new SellerSettings("Alpha", "BR", "11.222.333/0001-81", 30, 5, false), Guid.NewGuid(), s_now);
+        var stored = seller.TaxNumber;
+        seller.ChangeSettings(new SellerSettings("Alpha", "BR", "  ", 30, 5, false), Guid.NewGuid(), s_now);
+
+        // Then
+        Assert.Equal("11222333000181", stored);
+        Assert.Null(seller.TaxNumber);
+    }
 }
