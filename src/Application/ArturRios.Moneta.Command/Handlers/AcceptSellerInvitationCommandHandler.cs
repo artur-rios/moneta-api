@@ -23,6 +23,7 @@ public class AcceptSellerInvitationCommandHandler(
     IHeimdallClient heimdall,
     ISellerInvitationAcceptance acceptance,
     IValidator<AcceptSellerInvitationCommand> validator,
+    AcceptMemberInvitation memberInvitations,
     TimeProvider clock) : ICommandHandlerAsync<AcceptSellerInvitationCommand, SellerMembershipCommandOutput>
 {
     public async Task<DataOutput<SellerMembershipCommandOutput?>> HandleAsync(AcceptSellerInvitationCommand command,
@@ -36,7 +37,8 @@ public class AcceptSellerInvitationCommandHandler(
 
         if (invitation is null)
         {
-            return output.WithError(InvitationMessages.NotFound);
+            // UC-05: the same link joins a seller when the token is a member invitation's.
+            return await memberInvitations.HandleAsync(command, cancellationToken);
         }
 
         if (SellerInvitationMessages.UnusableBecause(invitation.StateAt(now)) is { } unusable)

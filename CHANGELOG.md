@@ -48,3 +48,7 @@ All notable changes to this project are documented here. The format follows
   Viewer (Heimdall's registration invitation, then Moneta's bilingual email) and revoke open invitations.
 - Every seller-area request is checked the same way: the caller must be a member of the seller, which is otherwise
   answered as if it did not exist; their role must allow the operation; and a suspended seller is read-only.
+- A member invitation's link (UC-05, moneta-docs#6): `GET /api/invitations/{token}` answers it with `kind` `Member`, the
+  seller's name and the role offered; `POST /api/invitations/{token}/accept` makes the signed-in person, at the
+  invitation's address, a member of the seller in that role, once, even while the seller is suspended. A person
+  already a member of the seller is refused with `409`.

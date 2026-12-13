@@ -15,10 +15,11 @@ public class InvitationQueryHandlerTests
 {
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero));
     private readonly AsyncFakeRepository<SellerInvitation, long> _invitations = new();
+    private readonly AsyncFakeRepository<MemberInvitation, long> _memberInvitations = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private GetInvitationQueryHandler Handler() => new(_invitations, _clock);
+    private GetInvitationQueryHandler Handler() => new(_invitations, _memberInvitations, _clock);
 
     private async Task<(string Token, SellerInvitation Invitation)> StoredAsync(DateTimeOffset createdAt)
     {
@@ -84,5 +85,64 @@ public class InvitationQueryHandlerTests
 
         // Then
         Assert.Equal([error], result.Errors);
+    }
+
+    private async Task<(string Token, MemberInvitation Invitation)> MemberInvitedAsync(DateTimeOffset createdAt)
+    {
+        var token = InvitationTokens.New();
+        var seller = Seller.Create("Olga's Shop", "BR", createdAt.AddDays(-30));
+        var invitation = MemberInvitation.Create(seller, "ada@example.com", MemberRole.Viewer,
+            InvitationTokens.Hash(token), HeimdallInvitationResult.Sent, Guid.NewGuid(), createdAt);
+        await _memberInvitations.CreateAsync(invitation, Token);
+
+        return (token, invitation);
+    }
+
+    [UnitFact]
+    public async Task GivenAnOpenMemberInvitation_WhenItsLinkIsRead_ThenItNamesTheSellerAndTheRoleOffered()
+    {
+        // Given
+        await StoredAsync(_clock.GetUtcNow());
+        var (token, invitation) = await MemberInvitedAsync(_clock.GetUtcNow().AddDays(-1));
+
+        // When
+        var result = await Handler().HandleAsync(new GetInvitationQuery { Token = token }, Token);
+
+        // Then
+        Assert.True(result.Success);
+        Assert.Equal([InvitationMessages.Retrieved], result.Messages);
+        Assert.Equal(InvitationKind.Member, result.Data!.Kind);
+        Assert.Equal("ada@example.com", result.Data.Email);
+        Assert.Equal("Olga's Shop", result.Data.SellerName);
+        Assert.Equal(MemberRole.Viewer, result.Data.Role);
+        Assert.Equal(invitation.ExpiresAt, result.Data.ExpiresAt);
+    }
+
+    [UnitFact]
+    public async Task GivenAnExpiredMemberInvitation_WhenItsLinkIsRead_ThenItSaysItExpired()
+    {
+        // Given
+        var (token, _) = await MemberInvitedAsync(_clock.GetUtcNow().AddDays(-8));
+
+        // When
+        var result = await Handler().HandleAsync(new GetInvitationQuery { Token = token }, Token);
+
+        // Then
+        Assert.False(result.Success);
+        Assert.Equal([MemberInvitationMessages.AlreadyExpired], result.Errors);
+    }
+
+    [UnitFact]
+    public async Task GivenASellerInvitation_WhenItsLinkIsRead_ThenItCarriesNoSellerNorRole()
+    {
+        // Given
+        var (token, _) = await StoredAsync(_clock.GetUtcNow());
+
+        // When
+        var result = await Handler().HandleAsync(new GetInvitationQuery { Token = token }, Token);
+
+        // Then
+        Assert.Null(result.Data!.SellerName);
+        Assert.Null(result.Data.Role);
     }
 }

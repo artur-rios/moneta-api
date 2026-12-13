@@ -8,9 +8,11 @@ public static class InvitationMessages
 {
     public const string Retrieved = "Invitation retrieved.";
     public const string SellerCreated = "Seller created.";
+    public const string SellerJoined = "Seller joined.";
 
     public const string NotFound = "This invitation does not exist.";
     public const string OtherAddress = "This invitation was sent to another address.";
+    public const string AlreadyMember = "You are already a member of this seller.";
 
     public const string NameRequired = "Name is required.";
     public const string NameTooLong = "Name must be at most 100 characters.";

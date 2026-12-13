@@ -9,6 +9,8 @@ public static class InvitationMessageMap
         {
             [InvitationMessages.Retrieved] = HttpStatusCodes.Ok,
             [InvitationMessages.SellerCreated] = HttpStatusCodes.Created,
+            [InvitationMessages.SellerJoined] = HttpStatusCodes.Created,
+            [InvitationMessages.AlreadyMember] = HttpStatusCodes.Conflict,
             [InvitationMessages.NotFound] = HttpStatusCodes.NotFound,
             [SellerInvitationMessages.AlreadyAccepted] = HttpStatusCodes.Conflict,
             [SellerInvitationMessages.AlreadyRevoked] = HttpStatusCodes.Conflict,

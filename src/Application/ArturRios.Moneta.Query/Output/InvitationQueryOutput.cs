@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using ArturRios.Mediator.Query;
+using ArturRios.Moneta.Domain.Enums;
 
 namespace ArturRios.Moneta.Query.Output;
 
@@ -8,7 +9,10 @@ namespace ArturRios.Moneta.Query.Output;
 public enum InvitationKind
 {
     /// <summary>To create a seller and become its first Owner (UC-02).</summary>
-    Seller
+    Seller,
+
+    /// <summary>To join a seller in a role (UC-05).</summary>
+    Member
 }
 
 /// <summary>An open invitation, as its link shows it before it is accepted (UC-02 step 1).</summary>
@@ -20,4 +24,10 @@ public class InvitationQueryOutput : QueryOutput
     public string Email { get; init; } = string.Empty;
 
     public DateTimeOffset ExpiresAt { get; init; }
+
+    /// <summary>The seller a member invitation joins; null for a seller invitation.</summary>
+    public string? SellerName { get; init; }
+
+    /// <summary>The role a member invitation offers; null for a seller invitation.</summary>
+    public MemberRole? Role { get; init; }
 }
