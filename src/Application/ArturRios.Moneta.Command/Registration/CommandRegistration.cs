@@ -66,6 +66,10 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<ConnectPaymentAccountCommand, PaymentAccountCommandOutput>,
             ConnectPaymentAccountCommandHandler>();
 
+        // UC-09.
+        services.AddScoped<ICommandHandlerAsync<ChangePaymentOrdersCommand, PaymentOrdersCommandOutput>,
+            ChangePaymentOrdersCommandHandler>();
+
         return services;
     }
 }

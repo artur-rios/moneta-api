@@ -29,3 +29,9 @@ public class PaymentCredentialFieldQueryOutput
     public string Label { get; init; } = string.Empty;
     public bool Secret { get; init; }
 }
+
+/// <summary>Every payment order the release keeps, each account first to last (FR-PA-09).</summary>
+public class PaymentOrdersQueryOutput : QueryOutput
+{
+    public IReadOnlyList<PaymentOrderView> Orders { get; init; } = [];
+}

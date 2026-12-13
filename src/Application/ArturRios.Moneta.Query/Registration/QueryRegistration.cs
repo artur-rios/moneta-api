@@ -43,6 +43,10 @@ public static class QueryRegistration
         services.AddScoped<IQueryHandlerAsync<ListPaymentCompaniesQuery, PaymentCompaniesQueryOutput>,
             ListPaymentCompaniesQueryHandler>();
 
+        // UC-09.
+        services.AddScoped<IQueryHandlerAsync<ListPaymentOrdersQuery, PaymentOrdersQueryOutput>,
+            ListPaymentOrdersQueryHandler>();
+
         return services;
     }
 }

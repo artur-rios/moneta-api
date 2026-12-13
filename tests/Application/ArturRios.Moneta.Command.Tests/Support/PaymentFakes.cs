@@ -101,3 +101,24 @@ public sealed class TestAddresses : IPaymentNotificationAddresses
     public Uri For(PaymentAccount account) =>
         new($"https://moneta-api.test/webhooks/{account.Company}/{account.PublicId}");
 }
+
+/// <summary>Keeps the orders it is given, or answers <see cref="PaymentOrderReplacement.Stale" />.</summary>
+public sealed class TestOrders : IPaymentOrders
+{
+    public List<PaymentOrderChange> Saved { get; } = [];
+
+    public bool Stale { get; set; }
+
+    public Task<PaymentOrderReplacement> ReplaceAsync(Seller seller, IReadOnlyList<PaymentOrderChange> orders,
+        Guid actor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (Stale)
+        {
+            return Task.FromResult(PaymentOrderReplacement.Stale);
+        }
+
+        Saved.AddRange(orders);
+
+        return Task.FromResult(PaymentOrderReplacement.Saved);
+    }
+}

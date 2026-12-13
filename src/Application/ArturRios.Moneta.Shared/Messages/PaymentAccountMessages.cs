@@ -1,3 +1,4 @@
+using ArturRios.Moneta.Domain.Enums;
 using ArturRios.Util.Http;
 
 namespace ArturRios.Moneta.Shared.Messages;
@@ -55,5 +56,52 @@ public static class PaymentAccountMessageMap
             [PaymentAccountMessages.CredentialsRejected] = HttpStatusCodes.UnprocessableEntity,
             [PaymentAccountMessages.NothingToServe] = HttpStatusCodes.UnprocessableEntity,
             [PaymentAccountMessages.CompanyUnavailable] = HttpStatusCodes.ServiceUnavailable
+        });
+}
+
+/// <summary>A seller's payment orders (UC-09).</summary>
+public static class PaymentOrderMessages
+{
+    public const string Retrieved = "Payment orders retrieved.";
+    public const string Saved = "Payment orders saved.";
+
+    public const string OrdersRequired = "Give at least one payment order.";
+
+    /// <summary>AF-03: an account was connected or removed between reading the orders and saving them.</summary>
+    public const string Stale = "The payment accounts changed meanwhile. Read the orders again.";
+
+    /// <summary>A method and currency the release keeps no order for, such as Pix or EUR.</summary>
+    public static string OrderUnknown(PaymentMethodKind method, string currency) =>
+        $"There is no {method} order in {currency}.";
+
+    public static string OrderRepeated(PaymentMethodKind method, string currency) =>
+        $"The {method} order in {currency} is given more than once.";
+
+    public static string AccountRepeated(PaymentMethodKind method, string currency, string company) =>
+        $"The {method} order in {currency} lists {company} more than once.";
+
+    /// <summary>AF-03: an unknown or removed account.</summary>
+    public static string AccountUnknown(PaymentMethodKind method, string currency, Guid id) =>
+        $"The {method} order in {currency} lists {id}, which is not a connected payment account of this seller.";
+
+    /// <summary>AF-02.</summary>
+    public static string AccountCannotServe(PaymentMethodKind method, string currency, string company) =>
+        $"{company} cannot take {method} payments in {currency}.";
+
+    /// <summary>AF-03.</summary>
+    public static string AccountLeftOut(PaymentMethodKind method, string currency, string company) =>
+        $"The {method} order in {currency} leaves out {company}.";
+}
+
+public static class PaymentOrderMessageMap
+{
+    /// <summary>Every refusal of an order names it, and falls to the default 400 (AF-02, AF-03).</summary>
+    public static readonly IReadOnlyDictionary<string, int> StatusCodes = DataAccessMessageMap.CombinedWith(
+        new Dictionary<string, int>(SellerAccessMessages.StatusCodes)
+        {
+            [PaymentOrderMessages.Retrieved] = HttpStatusCodes.Ok,
+            [PaymentOrderMessages.Saved] = HttpStatusCodes.Ok,
+            [PaymentOrderMessages.OrdersRequired] = HttpStatusCodes.BadRequest,
+            [PaymentOrderMessages.Stale] = HttpStatusCodes.BadRequest
         });
 }

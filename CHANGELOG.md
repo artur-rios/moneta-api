@@ -72,6 +72,12 @@ All notable changes to this project are documented here. The format follows
   where the company's keys say which. One active account per company; it goes last in every payment order it can
   serve (cards in BRL and USD in this release), and its notification address is shown to register at the company.
   `GET /api/payment-companies` lists the companies and the credentials each asks for: Stripe only, for now.
+- Ordering the payment accounts (UC-09, moneta-docs#10): `GET /api/sellers/{sellerId}/payment-orders` for any member
+  lists the orders this release keeps, cards in BRL and in USD, each with its active accounts first to last;
+  `PUT /api/sellers/{sellerId}/payment-orders` lets an Owner of an active seller set one or more of them. Each order
+  given must list every active account that serves it, once: an unknown, removed, repeated or unsuitable account, one
+  left out, or an account connected or removed meanwhile is a `400` that names it. Each order that changed is kept in
+  the change history with its accounts before and after.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 

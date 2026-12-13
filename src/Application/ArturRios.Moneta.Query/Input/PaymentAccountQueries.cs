@@ -13,3 +13,12 @@ public class ListPaymentAccountsQuery : BaseQuery
 
 /// <summary><c>GET /api/payment-companies</c>: the companies Moneta can connect, and what each asks for (UC-08 step 2).</summary>
 public class ListPaymentCompaniesQuery : BaseQuery;
+
+/// <summary><c>GET /api/sellers/{sellerId}/payment-orders</c> (UC-09 step 1).</summary>
+public class ListPaymentOrdersQuery : BaseQuery
+{
+    public Guid SellerId { get; set; }
+
+    /// <summary>The caller's Heimdall identity, who must be a member of the seller.</summary>
+    public Guid IdentityId { get; set; }
+}
