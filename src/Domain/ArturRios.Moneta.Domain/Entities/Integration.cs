@@ -33,6 +33,9 @@ public class Integration : Entity<long>
 
     public IEnumerable<ApiKey> ActiveKeys => ApiKeys.Where(key => key.IsActive);
 
+    /// <summary>Where it receives events, if anywhere (UC-14).</summary>
+    public WebhookEndpoint? Endpoint { get; private set; }
+
     public static string Normalize(string name) => name.Trim().ToUpperInvariant();
 
     /// <summary>UC-13 step 2 (FR-IN-01), recorded in the seller's change history (FR-RP-04).</summary>
@@ -77,7 +80,63 @@ public class Integration : Entity<long>
         return true;
     }
 
-    /// <summary>UC-13 step 6 (FR-IN-08): every active key is revoked with it.</summary>
+    /// <summary>
+    ///     UC-14 steps 1 to 3 (FR-EV-01, FR-EV-02): the first endpoint, with its secret as the protector
+    ///     <paramref name="storedSecret" />. An endpoint already set changes its address instead.
+    /// </summary>
+    public void SetEndpoint(string url, string storedSecret, int keyVersion, Guid actor, DateTimeOffset now)
+    {
+        if (Endpoint is not null)
+        {
+            throw new InvalidOperationException("The integration already has an endpoint.");
+        }
+
+        var before = HistoryJson();
+        var endpoint = new WebhookEndpoint { Integration = this, Url = url.Trim(), SecretSetAt = now };
+
+        endpoint.StoreSecret(storedSecret, keyVersion);
+        Endpoint = endpoint;
+        Seller.Changes.Add(Entry(actor, before, now));
+    }
+
+    /// <summary>UC-14 AF-03: the address changes and the secret stays the same.</summary>
+    public void ChangeEndpointUrl(string url, Guid actor, DateTimeOffset now)
+    {
+        var endpoint = Endpoint ?? throw new InvalidOperationException("The integration has no endpoint.");
+        var before = HistoryJson();
+
+        endpoint.Url = url.Trim();
+        Seller.Changes.Add(Entry(actor, before, now));
+    }
+
+    /// <summary>UC-14 step 4 (FR-EV-03): the new secret signs from now on, the old one no more.</summary>
+    public void ReplaceEndpointSecret(string storedSecret, int keyVersion, Guid actor, DateTimeOffset now)
+    {
+        var endpoint = Endpoint ?? throw new InvalidOperationException("The integration has no endpoint.");
+        var before = HistoryJson();
+
+        endpoint.StoreSecret(storedSecret, keyVersion);
+        endpoint.SecretSetAt = now;
+        Seller.Changes.Add(Entry(actor, before, now));
+    }
+
+    /// <summary>UC-14 step 5 (FR-EV-04); false, and nothing recorded, when there is none.</summary>
+    public bool RemoveEndpoint(Guid actor, DateTimeOffset now)
+    {
+        if (Endpoint is null)
+        {
+            return false;
+        }
+
+        var before = HistoryJson();
+
+        Endpoint = null;
+        Seller.Changes.Add(Entry(actor, before, now));
+
+        return true;
+    }
+
+    /// <summary>UC-13 step 6 (FR-IN-08): every active key is revoked with it, and its endpoint removed.</summary>
     public void Delete(Guid actor, DateTimeOffset now)
     {
         var before = HistoryJson();
@@ -87,15 +146,18 @@ public class Integration : Entity<long>
             key.Revoke(now);
         }
 
+        Endpoint = null;
         DeletedAt = now;
         Seller.Changes.Add(Entry(actor, before, now));
     }
 
-    /// <summary>The values the change history keeps: never a key nor its hash (FR-RP-04).</summary>
+    /// <summary>The values the change history keeps: never a key, its hash, nor a signing secret (FR-RP-04).</summary>
     public string HistoryJson() => JsonSerializer.Serialize(new
     {
         name = Name,
         keys = ActiveKeys.Select(key => new { id = key.PublicId, prefix = key.Prefix }),
+        webhookUrl = Endpoint?.Url,
+        webhookSecretSetAt = Endpoint?.SecretSetAt,
         deletedAt = DeletedAt
     }, s_json);
 

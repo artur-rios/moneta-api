@@ -13,3 +13,11 @@ public class CreateIntegrationCommandValidator : AbstractValidator<CreateIntegra
             .Must(name => !string.IsNullOrWhiteSpace(name)).WithMessage(IntegrationMessages.NameRequired)
             .Must(name => name!.Trim().Length <= Integration.NameMaxLength).WithMessage(IntegrationMessages.NameTooLong);
 }
+
+/// <summary>UC-14 AF-02 (FR-EV-01).</summary>
+public class SetWebhookEndpointCommandValidator : AbstractValidator<SetWebhookEndpointCommand>
+{
+    public SetWebhookEndpointCommandValidator() =>
+        RuleFor(command => command.Url).Must(WebhookEndpoint.IsValidUrl)
+            .WithMessage(WebhookEndpointMessages.UrlInvalid);
+}

@@ -110,6 +110,15 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<RevokeApiKeyCommand, ApiKeyCommandOutput>,
             RevokeApiKeyCommandHandler>();
 
+        // UC-14.
+        services.AddScoped<IValidator<SetWebhookEndpointCommand>, SetWebhookEndpointCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<SetWebhookEndpointCommand, WebhookEndpointCommandOutput>,
+            SetWebhookEndpointCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<ReplaceWebhookSecretCommand, WebhookEndpointCommandOutput>,
+            ReplaceWebhookSecretCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<RemoveWebhookEndpointCommand, WebhookEndpointCommandOutput>,
+            RemoveWebhookEndpointCommandHandler>();
+
         // UC-09.
         services.AddScoped<ICommandHandlerAsync<ChangePaymentOrdersCommand, PaymentOrdersCommandOutput>,
             ChangePaymentOrdersCommandHandler>();

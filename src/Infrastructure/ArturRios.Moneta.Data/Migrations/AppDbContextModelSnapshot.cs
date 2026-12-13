@@ -923,6 +923,37 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.ToTable("seller_invitation", (string)null);
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.WebhookEndpoint", b =>
+                {
+                    b.Property<long>("IntegrationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("integration_id");
+
+                    b.Property<int>("KeyVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("key_version");
+
+                    b.Property<string>("Secret")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("secret");
+
+                    b.Property<DateTimeOffset>("SecretSetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("secret_set_at");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("url");
+
+                    b.HasKey("IntegrationId")
+                        .HasName("pk_webhook_endpoint");
+
+                    b.ToTable("webhook_endpoint", (string)null);
+                });
+
             modelBuilder.Entity("coupon_product", b =>
                 {
                     b.Property<long>("coupon_id")
@@ -1100,6 +1131,18 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.Navigation("OutgoingEmail");
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.WebhookEndpoint", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Integration", "Integration")
+                        .WithOne("Endpoint")
+                        .HasForeignKey("ArturRios.Moneta.Domain.Entities.WebhookEndpoint", "IntegrationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_webhook_endpoint_integration_integration_id");
+
+                    b.Navigation("Integration");
+                });
+
             modelBuilder.Entity("coupon_product", b =>
                 {
                     b.HasOne("ArturRios.Moneta.Domain.Entities.Coupon", null)
@@ -1120,6 +1163,8 @@ namespace ArturRios.Moneta.Data.Migrations
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Integration", b =>
                 {
                     b.Navigation("ApiKeys");
+
+                    b.Navigation("Endpoint");
                 });
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Seller", b =>

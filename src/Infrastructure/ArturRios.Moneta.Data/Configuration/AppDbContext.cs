@@ -43,6 +43,8 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
 
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
 
+    public DbSet<WebhookEndpoint> WebhookEndpoints => Set<WebhookEndpoint>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.UseSnakeCaseNamingConvention();
 
@@ -64,5 +66,6 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
         modelBuilder.Entity<Coupon>().Configure();
         modelBuilder.Entity<Integration>().Configure();
         modelBuilder.Entity<ApiKey>().Configure();
+        modelBuilder.Entity<WebhookEndpoint>().Configure();
     }
 }

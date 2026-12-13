@@ -17,3 +17,13 @@ public class ApiKeyCommandOutput : CommandOutput
     /// <summary>The key, only in the answer that creates it.</summary>
     public string? Secret { get; init; }
 }
+
+/// <summary>A webhook endpoint as set, changed or removed, with a new signing secret shown this once (FR-EV-02).</summary>
+public class WebhookEndpointCommandOutput : CommandOutput
+{
+    /// <summary>The endpoint; null once removed.</summary>
+    public WebhookEndpointView? Endpoint { get; init; }
+
+    /// <summary>The signing secret, only in the answer that generates it: the first set, or a replacement.</summary>
+    public string? Secret { get; init; }
+}

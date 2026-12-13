@@ -110,6 +110,12 @@ All notable changes to this project are documented here. The format follows
   their SHA-256 and a 12-character prefix, any number are active at once, and the App API now accepts them and
   refuses a revoked key, or a deleted integration's, from the next request on. A key's last use is recorded, to the
   minute. Each change is kept in the change history, without keys. New `integration` and `api_key` tables.
+- Webhook endpoints (UC-14, moneta-docs#18): `PUT …/integrations/{id}/webhook-endpoint` sets an `https` address,
+  answering `201` with the signing secret (`whsec_` and 32 random bytes, Standard Webhooks) the first time, shown that
+  once, and `200` keeping the secret when only the address changes; `POST …/webhook-endpoint/secret` replaces the
+  secret, the old one signing nothing more; and `DELETE …/webhook-endpoint` removes it, for Owners and Admins of an
+  active seller. The secret is stored encrypted and moves to a new master key with `--rotate-secrets`; the
+  integrations list shows each endpoint's address, never its secret; deleting an integration removes its endpoint.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 
