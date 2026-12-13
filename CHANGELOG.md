@@ -96,6 +96,12 @@ All notable changes to this project are documented here. The format follows
   `PUT /api/sellers/{sellerId}/prices/{id}` replaces its terms until a checkout has used it (`409` after), and
   `POST …/prices/{id}/archive` archives it, for Owners and Admins of an active seller. The products list now carries
   each product's prices. Each change is kept in the change history. A new `price` table.
+- Coupons (UC-18, moneta-docs#16): `GET /api/sellers/{sellerId}/coupons` for any member, archived ones included;
+  `POST` to create one, and `POST …/coupons/{id}/archive`, for Owners and Admins of an active seller. A coupon has a
+  code of at most 50 letters, digits, hyphens and underscores, unique in the seller ignoring case (`409`, archived
+  coupons' codes included); a percentage or a fixed amount in BRL or USD; a duration of once, a number of periods or
+  forever; and optionally an expiry, a limit of uses and the products it applies to. Coupons never change; archiving
+  one again changes nothing. Each change is kept in the change history. New `coupon` and `coupon_product` tables.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 

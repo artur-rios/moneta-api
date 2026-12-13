@@ -41,3 +41,9 @@ public class ProductsQueryOutput : QueryOutput
 {
     public IReadOnlyList<ArturRios.Moneta.Shared.Catalogue.ProductView> Products { get; init; } = [];
 }
+
+/// <summary>A seller's coupons, archived ones included, oldest first.</summary>
+public class CouponsQueryOutput : QueryOutput
+{
+    public IReadOnlyList<ArturRios.Moneta.Shared.Catalogue.CouponView> Coupons { get; init; } = [];
+}
