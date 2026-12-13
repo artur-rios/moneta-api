@@ -50,6 +50,9 @@ public static class QueryRegistration
         // UC-16.
         services.AddScoped<IQueryHandlerAsync<ListProductsQuery, ProductsQueryOutput>, ListProductsQueryHandler>();
 
+        // UC-18.
+        services.AddScoped<IQueryHandlerAsync<ListCouponsQuery, CouponsQueryOutput>, ListCouponsQueryHandler>();
+
         return services;
     }
 }

@@ -72,6 +72,94 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.ToTable("change_entry", (string)null);
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Coupon", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("AmountOff")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount_off");
+
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<string>("Duration")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("duration");
+
+                    b.Property<int?>("DurationPeriods")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_periods");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<int?>("MaxUses")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_uses");
+
+                    b.Property<string>("NormalizedCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("normalized_code");
+
+                    b.Property<decimal?>("PercentOff")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("percent_off");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<long>("SellerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("seller_id");
+
+                    b.Property<int>("Uses")
+                        .HasColumnType("integer")
+                        .HasColumnName("uses");
+
+                    b.HasKey("Id")
+                        .HasName("pk_coupon");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_coupon_public_id");
+
+                    b.HasIndex("SellerId", "NormalizedCode")
+                        .IsUnique()
+                        .HasDatabaseName("ix_coupon_seller_id_normalized_code");
+
+                    b.ToTable("coupon", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_coupon_discount", "(percent_off IS NULL) <> (amount_off IS NULL) AND (percent_off IS NULL OR (percent_off > 0 AND percent_off <= 100)) AND (amount_off IS NULL OR (amount_off > 0 AND currency IS NOT NULL))");
+                        });
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.FormerMember", b =>
                 {
                     b.Property<long>("Id")
@@ -724,6 +812,25 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.ToTable("seller_invitation", (string)null);
                 });
 
+            modelBuilder.Entity("coupon_product", b =>
+                {
+                    b.Property<long>("coupon_id")
+                        .HasColumnType("bigint")
+                        .HasColumnName("coupon_id");
+
+                    b.Property<long>("product_id")
+                        .HasColumnType("bigint")
+                        .HasColumnName("product_id");
+
+                    b.HasKey("coupon_id", "product_id")
+                        .HasName("pk_coupon_product");
+
+                    b.HasIndex("product_id")
+                        .HasDatabaseName("ix_coupon_product_product_id");
+
+                    b.ToTable("coupon_product", (string)null);
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.ChangeEntry", b =>
                 {
                     b.HasOne("ArturRios.Moneta.Domain.Entities.Seller", "Seller")
@@ -732,6 +839,18 @@ namespace ArturRios.Moneta.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_change_entry_seller_seller_id");
+
+                    b.Navigation("Seller");
+                });
+
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Coupon", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Seller", "Seller")
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_coupon_seller_seller_id");
 
                     b.Navigation("Seller");
                 });
@@ -844,6 +963,23 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasConstraintName("fk_seller_invitation_outgoing_emails_outgoing_email_id");
 
                     b.Navigation("OutgoingEmail");
+                });
+
+            modelBuilder.Entity("coupon_product", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Coupon", null)
+                        .WithMany()
+                        .HasForeignKey("coupon_id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_coupon_product_coupon_coupon_id");
+
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Product", null)
+                        .WithMany()
+                        .HasForeignKey("product_id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_coupon_product_product_product_id");
                 });
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Seller", b =>

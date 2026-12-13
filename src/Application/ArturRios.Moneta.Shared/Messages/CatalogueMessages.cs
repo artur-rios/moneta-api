@@ -101,3 +101,77 @@ public static class PriceMessageMap
             [ProductMessages.NotFound] = HttpStatusCodes.NotFound
         });
 }
+
+/// <summary>A seller's coupons (UC-18).</summary>
+public static class CouponMessages
+{
+    public const string Retrieved = "Coupons retrieved.";
+    public const string Created = "Coupon created.";
+    public const string Archived = "Coupon archived.";
+
+    public const string CodeRequired = "Code is required.";
+
+    /// <summary>AF-03.</summary>
+    public static readonly string CodeInvalid =
+        $"Code must be at most {Coupon.CodeMaxLength} letters, digits, hyphens and underscores.";
+
+    /// <summary>AF-02 (FR-CP-02).</summary>
+    public const string CodeTaken = "This code is already used in this seller.";
+
+    /// <summary>AF-04: neither or both.</summary>
+    public const string DiscountRequired = "A coupon takes either a percentage or an amount off.";
+
+    /// <summary>AF-04.</summary>
+    public const string PercentInvalid =
+        "The percentage must be above 0 and at most 100, with at most two decimals.";
+
+    /// <summary>AF-04.</summary>
+    public const string AmountInvalid = "The amount off must be greater than zero.";
+
+    /// <summary>AF-04.</summary>
+    public const string CurrencyInvalid = "An amount off needs its currency, BRL or USD.";
+
+    public const string CurrencyWithoutAmount = "Only an amount off takes a currency.";
+
+    public const string DurationInvalid = "Duration must be Once, Repeating or Forever.";
+
+    /// <summary>AF-05.</summary>
+    public const string PeriodsInvalid = "A repeating coupon needs at least 1 period.";
+
+    public const string PeriodsWithoutRepeating = "Only a repeating coupon takes a number of periods.";
+
+    /// <summary>AF-05.</summary>
+    public const string ExpiryPast = "The expiry must be in the future.";
+
+    public const string MaxUsesInvalid = "The limit of uses must be at least 1.";
+
+    /// <summary>AF-06; answered 400, the map's default.</summary>
+    public static string ProductUnknown(Guid id) => $"Product {id} does not exist in this seller.";
+
+    public const string NotFound = "This coupon does not exist in this seller.";
+}
+
+public static class CouponMessageMap
+{
+    public static readonly IReadOnlyDictionary<string, int> StatusCodes = DataAccessMessageMap.CombinedWith(
+        new Dictionary<string, int>(SellerAccessMessages.StatusCodes)
+        {
+            [CouponMessages.Retrieved] = HttpStatusCodes.Ok,
+            [CouponMessages.Created] = HttpStatusCodes.Created,
+            [CouponMessages.Archived] = HttpStatusCodes.Ok,
+            [CouponMessages.CodeRequired] = HttpStatusCodes.BadRequest,
+            [CouponMessages.CodeInvalid] = HttpStatusCodes.BadRequest,
+            [CouponMessages.CodeTaken] = HttpStatusCodes.Conflict,
+            [CouponMessages.DiscountRequired] = HttpStatusCodes.BadRequest,
+            [CouponMessages.PercentInvalid] = HttpStatusCodes.BadRequest,
+            [CouponMessages.AmountInvalid] = HttpStatusCodes.BadRequest,
+            [CouponMessages.CurrencyInvalid] = HttpStatusCodes.BadRequest,
+            [CouponMessages.CurrencyWithoutAmount] = HttpStatusCodes.BadRequest,
+            [CouponMessages.DurationInvalid] = HttpStatusCodes.BadRequest,
+            [CouponMessages.PeriodsInvalid] = HttpStatusCodes.BadRequest,
+            [CouponMessages.PeriodsWithoutRepeating] = HttpStatusCodes.BadRequest,
+            [CouponMessages.ExpiryPast] = HttpStatusCodes.BadRequest,
+            [CouponMessages.MaxUsesInvalid] = HttpStatusCodes.BadRequest,
+            [CouponMessages.NotFound] = HttpStatusCodes.NotFound
+        });
+}
