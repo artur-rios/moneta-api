@@ -2,10 +2,13 @@ using ArturRios.Moneta.Command.Handlers;
 using ArturRios.Moneta.Command.Input;
 using ArturRios.Moneta.Command.Output;
 using ArturRios.Moneta.Command.Validation;
+using ArturRios.Moneta.Domain.Entities;
+using ArturRios.Moneta.Domain.Enums;
 using ArturRios.Moneta.Shared.Identity;
 using ArturRios.Moneta.Shared.Messages;
 using ArturRios.Moneta.Shared.Outbound;
 using ArturRios.Util.Test.Attributes;
+using ArturRios.Util.Test.Mock;
 using Moq;
 
 namespace ArturRios.Moneta.Command.Tests.Handlers;
@@ -17,6 +20,7 @@ public class SignInRelayTests
 
     private readonly Mock<IHeimdallClient> _heimdall = new();
     private readonly Mock<IHeimdallTokenReader> _reader = new();
+    private readonly AsyncFakeRepository<Member, long> _members = new();
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -44,7 +48,10 @@ public class SignInRelayTests
     private void TokenReadsAs(HeimdallTokenReading reading) =>
         _reader.Setup(reader => reader.ReadAsync("person-token", It.IsAny<CancellationToken>())).ReturnsAsync(reading);
 
-    private SignInCommandHandler SignIn() => new(_heimdall.Object, _reader.Object, new SignInCommandValidator());
+    private MemberProfiles Profiles() => new(_members, _heimdall.Object);
+
+    private SignInCommandHandler SignIn() =>
+        new(_heimdall.Object, _reader.Object, Profiles(), new SignInCommandValidator());
 
     private static SignInCommand Credentials() => new() { Email = "ada@example.com", Password = "secret" };
 
@@ -67,6 +74,28 @@ public class SignInRelayTests
         Assert.False(result.Data.RequiresTwoFactor);
         _heimdall.Verify(heimdall => heimdall.SignInAsync(It.IsAny<string>(), It.IsAny<string>(), false,
             It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [UnitFact]
+    public async Task GivenAMemberOfASeller_WhenSignedIn_ThenTheirMembershipTakesHeimdallsNameAndEmail()
+    {
+        // Given
+        var member = Member.Create(Seller.Create("Shop", "BR", s_expiry), s_identity, "Ada", "ada@example.com",
+            MemberRole.Owner, s_expiry);
+        await _members.CreateAsync(member, Token);
+        SignInAnswers(true, Signed());
+        TokenReadsAs(HeimdallTokenReading.Trusted(new HeimdallIdentity(s_identity, HeimdallRole.Member)));
+        _heimdall.Setup(heimdall => heimdall.GetPersonAsync(s_identity, "person-token", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ServiceResult<HeimdallAnswer<HeimdallPerson>>.Answer(200,
+                new HeimdallAnswer<HeimdallPerson>(new HeimdallPerson(s_identity, "Ada L.", "ada.l@example.com"), [], [])));
+
+        // When
+        var result = await SignIn().HandleAsync(Credentials(), Token);
+
+        // Then
+        Assert.True(result.Success);
+        Assert.Equal("Ada L.", member.Name);
+        Assert.Equal("ada.l@example.com", member.Email);
     }
 
     [UnitFact]
@@ -214,7 +243,7 @@ public class SignInRelayTests
         TokenReadsAs(HeimdallTokenReading.Trusted(new HeimdallIdentity(s_identity, HeimdallRole.ScopeAdmin)));
 
         // When
-        var result = await new VerifyTwoFactorCommandHandler(_heimdall.Object, _reader.Object,
+        var result = await new VerifyTwoFactorCommandHandler(_heimdall.Object, _reader.Object, Profiles(),
                 new VerifyTwoFactorCommandValidator())
             .HandleAsync(new VerifyTwoFactorCommand { ChallengeToken = "challenge", Code = "123456" }, Token);
 
@@ -233,7 +262,7 @@ public class SignInRelayTests
             It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Status(status));
 
         // When
-        var result = await new VerifyTwoFactorCommandHandler(_heimdall.Object, _reader.Object,
+        var result = await new VerifyTwoFactorCommandHandler(_heimdall.Object, _reader.Object, Profiles(),
                 new VerifyTwoFactorCommandValidator())
             .HandleAsync(new VerifyTwoFactorCommand { ChallengeToken = "challenge", RecoveryCode = "abcd-efgh" }, Token);
 
@@ -245,7 +274,7 @@ public class SignInRelayTests
     public async Task GivenNoChallengeOrCode_WhenVerified_ThenBothAreRequired()
     {
         // When
-        var result = await new VerifyTwoFactorCommandHandler(_heimdall.Object, _reader.Object,
+        var result = await new VerifyTwoFactorCommandHandler(_heimdall.Object, _reader.Object, Profiles(),
             new VerifyTwoFactorCommandValidator()).HandleAsync(new VerifyTwoFactorCommand(), Token);
 
         // Then
@@ -302,7 +331,7 @@ public class SignInRelayTests
         TokenReadsAs(HeimdallTokenReading.Trusted(new HeimdallIdentity(s_identity, HeimdallRole.Member)));
 
         // When
-        var result = await new GoogleSignInCommandHandler(_heimdall.Object, _reader.Object,
+        var result = await new GoogleSignInCommandHandler(_heimdall.Object, _reader.Object, Profiles(),
                 new GoogleSignInCommandValidator())
             .HandleAsync(new GoogleSignInCommand { IdToken = "id-token", Nonce = "nonce" }, Token);
 
@@ -321,7 +350,7 @@ public class SignInRelayTests
             It.IsAny<CancellationToken>())).ReturnsAsync(Status(status));
 
         // When
-        var result = await new GoogleSignInCommandHandler(_heimdall.Object, _reader.Object,
+        var result = await new GoogleSignInCommandHandler(_heimdall.Object, _reader.Object, Profiles(),
                 new GoogleSignInCommandValidator())
             .HandleAsync(new GoogleSignInCommand { IdToken = "id-token" }, Token);
 
@@ -333,7 +362,7 @@ public class SignInRelayTests
     public async Task GivenNoGoogleIdToken_WhenSignedIn_ThenItIsRequired()
     {
         // When
-        var result = await new GoogleSignInCommandHandler(_heimdall.Object, _reader.Object,
+        var result = await new GoogleSignInCommandHandler(_heimdall.Object, _reader.Object, Profiles(),
             new GoogleSignInCommandValidator()).HandleAsync(new GoogleSignInCommand(), Token);
 
         // Then

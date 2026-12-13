@@ -120,6 +120,26 @@ public class HeimdallClientCallsTests
     }
 
     [UnitFact]
+    public async Task GivenAPersonsToken_WhenTheirRecordIsRead_ThenHeimdallsPersonIsAskedForWithTheirToken()
+    {
+        // Given
+        var id = Guid.NewGuid();
+        _handler.Respond = (_, _) => Task.FromResult(Json(HttpStatusCode.OK,
+            Envelope(new { id, name = "Ada", email = "ada@example.com", role = 3 })));
+
+        // When
+        var result = await Client().GetPersonAsync(id, "person-token", Token);
+
+        // Then
+        Assert.True(result.IsSuccessStatus);
+        Assert.Equal("ada@example.com", result.Body!.Data!.Email);
+        Assert.Equal("Ada", result.Body.Data.Name);
+        Assert.Equal(HttpMethod.Get, _handler.Requests[0].Method);
+        Assert.Equal($"/base/api/persons/{id}", _handler.Requests[0].RequestUri!.AbsolutePath);
+        Assert.Equal("Bearer person-token", _handler.Requests[0].Headers.Authorization!.ToString());
+    }
+
+    [UnitFact]
     public async Task GivenAGoogleIdToken_WhenSignedIn_ThenHeimdallsGoogleSignInIsCalledInMonetasScope()
     {
         // When

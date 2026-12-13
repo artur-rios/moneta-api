@@ -34,6 +34,12 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<RevokeSellerInvitationCommand, SellerInvitationCommandOutput>,
             RevokeSellerInvitationCommandHandler>();
 
+        // UC-02.
+        services.AddScoped<MemberProfiles>();
+        services.AddScoped<IValidator<AcceptSellerInvitationCommand>, AcceptSellerInvitationCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<AcceptSellerInvitationCommand, SellerMembershipCommandOutput>,
+            AcceptSellerInvitationCommandHandler>();
+
         return services;
     }
 }

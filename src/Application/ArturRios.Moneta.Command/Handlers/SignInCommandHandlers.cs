@@ -16,6 +16,7 @@ namespace ArturRios.Moneta.Command.Handlers;
 public class SignInCommandHandler(
     IHeimdallClient heimdall,
     IHeimdallTokenReader reader,
+    MemberProfiles profiles,
     IValidator<SignInCommand> validator) : ICommandHandlerAsync<SignInCommand, SignInCommandOutput>
 {
     public async Task<DataOutput<SignInCommandOutput?>> HandleAsync(SignInCommand command,
@@ -38,7 +39,7 @@ public class SignInCommandHandler(
 
         return SignInRelay.ErrorOf(result) is { } error
             ? DataOutput<SignInCommandOutput?>.New.WithError(error)
-            : await SignInRelay.CompleteAsync(result.Body?.Data, reader, cancellationToken);
+            : await SignInRelay.CompleteAsync(result.Body?.Data, reader, profiles, cancellationToken);
     }
 }
 
@@ -46,6 +47,7 @@ public class SignInCommandHandler(
 public class VerifyTwoFactorCommandHandler(
     IHeimdallClient heimdall,
     IHeimdallTokenReader reader,
+    MemberProfiles profiles,
     IValidator<VerifyTwoFactorCommand> validator) : ICommandHandlerAsync<VerifyTwoFactorCommand, SignInCommandOutput>
 {
     private static readonly Dictionary<int, string> s_refusals = new()
@@ -69,7 +71,7 @@ public class VerifyTwoFactorCommandHandler(
 
         return SignInRelay.ErrorOf(result, s_refusals) is { } error
             ? DataOutput<SignInCommandOutput?>.New.WithError(error)
-            : await SignInRelay.CompleteAsync(result.Body?.Data, reader, cancellationToken);
+            : await SignInRelay.CompleteAsync(result.Body?.Data, reader, profiles, cancellationToken);
     }
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -110,6 +112,7 @@ public class ResendTwoFactorCodeCommandHandler(
 public class GoogleSignInCommandHandler(
     IHeimdallClient heimdall,
     IHeimdallTokenReader reader,
+    MemberProfiles profiles,
     IValidator<GoogleSignInCommand> validator) : ICommandHandlerAsync<GoogleSignInCommand, SignInCommandOutput>
 {
     private static readonly Dictionary<int, string> s_refusals = new()
@@ -133,6 +136,6 @@ public class GoogleSignInCommandHandler(
 
         return SignInRelay.ErrorOf(result, s_refusals) is { } error
             ? DataOutput<SignInCommandOutput?>.New.WithError(error)
-            : await SignInRelay.CompleteAsync(result.Body?.Data, reader, cancellationToken);
+            : await SignInRelay.CompleteAsync(result.Body?.Data, reader, profiles, cancellationToken);
     }
 }

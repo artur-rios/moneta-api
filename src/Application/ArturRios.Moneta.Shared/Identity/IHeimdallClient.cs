@@ -34,6 +34,13 @@ public interface IHeimdallClient
         CancellationToken cancellationToken);
 
     /// <summary>
+    ///     Heimdall's <c>GET /api/persons/{id}</c>, with the person's own <paramref name="accessToken" />: a person may
+    ///     read their own record, and Heimdall's tokens carry no email (FR-PL-06, FR-PL-08).
+    /// </summary>
+    Task<ServiceResult<HeimdallAnswer<HeimdallPerson>>> GetPersonAsync(Guid identityId, string accessToken,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     ///     Asks Heimdall to invite <paramref name="email" /> to register in Moneta's scope (FR-PL-02), with Moneta's
     ///     application token, for <paramref name="lifetime" />.
     /// </summary>
@@ -52,6 +59,9 @@ public sealed record HeimdallSignIn(
     string? ChallengeToken,
     IReadOnlyList<string>? AvailableMethods,
     bool ProcessingRestricted);
+
+/// <summary>A person's record, as Heimdall shows it to the person: the fields Moneta copies.</summary>
+public sealed record HeimdallPerson(Guid Id, string? Name, string? Email);
 
 /// <summary>What became of a registration invitation sent through Heimdall.</summary>
 public enum RegistrationInvitationOutcome

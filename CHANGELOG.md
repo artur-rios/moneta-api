@@ -32,3 +32,9 @@ All notable changes to this project are documented here. The format follows
 - Queued emails: an email Hermes cannot take is kept, encrypted, and tried again by the scheduler for up to 7 days.
 - Heimdall's calls carry `MONETA_HEIMDALL_CALLER_KEY` and the user's address when the key is set, so Heimdall
   rate-limits sign-in per user rather than per Moneta.
+- Accepting a seller invitation (UC-02, moneta-docs#3): `GET /api/invitations/{token}` reads what a link invites to,
+  without signing in, and `POST /api/invitations/{token}/accept` creates the seller, active and with nothing of its
+  own, with the signed-in person as its first Owner. The person's Heimdall email must be the invitation's; Heimdall's
+  record is read with their own token. One seller however often the form is sent.
+- `GET /api/me/sellers`: the sellers the signed-in person is a member of, with their role.
+- Members' names and emails follow Heimdall's, copied at each sign-in.

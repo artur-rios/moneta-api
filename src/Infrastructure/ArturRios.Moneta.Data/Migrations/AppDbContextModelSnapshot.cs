@@ -22,6 +22,65 @@ namespace ArturRios.Moneta.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Member", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
+                    b.Property<Guid>("HeimdallIdentityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("heimdall_identity_id");
+
+                    b.Property<DateTimeOffset>("JoinedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("joined_at");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("role");
+
+                    b.Property<long>("SellerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("seller_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_member");
+
+                    b.HasIndex("HeimdallIdentityId")
+                        .HasDatabaseName("ix_member_heimdall_identity_id");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_member_public_id");
+
+                    b.HasIndex("SellerId", "HeimdallIdentityId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_member_seller_id_heimdall_identity_id");
+
+                    b.ToTable("member", (string)null);
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.OutgoingEmail", b =>
                 {
                     b.Property<long>("Id")
@@ -85,6 +144,82 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasDatabaseName("ix_outgoing_email_state_next_attempt_at");
 
                     b.ToTable("outgoing_email", (string)null);
+                });
+
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Seller", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character(2)")
+                        .HasColumnName("country")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("CustomerCouponCodes")
+                        .HasColumnType("boolean")
+                        .HasColumnName("customer_coupon_codes");
+
+                    b.Property<bool>("InvoicesOn")
+                        .HasColumnType("boolean")
+                        .HasColumnName("invoices_on");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<long>("NextReceiptNumber")
+                        .HasColumnType("bigint")
+                        .HasColumnName("next_receipt_number");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<int>("RetentionYears")
+                        .HasColumnType("integer")
+                        .HasColumnName("retention_years");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<int>("SuspensionDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("suspension_days");
+
+                    b.Property<string>("TaxNumber")
+                        .HasColumnType("text")
+                        .HasColumnName("tax_number");
+
+                    b.HasKey("Id")
+                        .HasName("pk_seller");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_seller_public_id");
+
+                    b.ToTable("seller", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_seller_retention_years", "retention_years >= 5");
+
+                            t.HasCheckConstraint("ck_seller_suspension_days", "suspension_days BETWEEN 1 AND 90");
+                        });
                 });
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.SellerInvitation", b =>
@@ -170,6 +305,18 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.ToTable("seller_invitation", (string)null);
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Member", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Seller", "Seller")
+                        .WithMany("Members")
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_member_seller_seller_id");
+
+                    b.Navigation("Seller");
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.SellerInvitation", b =>
                 {
                     b.HasOne("ArturRios.Moneta.Domain.Entities.OutgoingEmail", "OutgoingEmail")
@@ -179,6 +326,11 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasConstraintName("fk_seller_invitation_outgoing_emails_outgoing_email_id");
 
                     b.Navigation("OutgoingEmail");
+                });
+
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Seller", b =>
+                {
+                    b.Navigation("Members");
                 });
 #pragma warning restore 612, 618
         }

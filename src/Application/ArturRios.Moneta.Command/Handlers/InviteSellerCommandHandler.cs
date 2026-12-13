@@ -1,11 +1,10 @@
-using System.Security.Cryptography;
-using System.Text;
 using ArturRios.Data.Relational.Core.Interfaces;
 using ArturRios.Data.Relational.Core.Repositories;
 using ArturRios.Mediator.Command.Interfaces;
 using ArturRios.Moneta.Command.Emails;
 using ArturRios.Moneta.Command.Input;
 using ArturRios.Moneta.Command.Output;
+using ArturRios.Moneta.Domain;
 using ArturRios.Moneta.Domain.Entities;
 using ArturRios.Moneta.Domain.Enums;
 using ArturRios.Moneta.Shared.Email;
@@ -31,9 +30,6 @@ public class InviteSellerCommandHandler(
     IValidator<InviteSellerCommand> validator,
     TimeProvider clock) : ICommandHandlerAsync<InviteSellerCommand, SellerInvitationCommandOutput>
 {
-    /// <summary>The link's token: 32 random bytes, which base64url writes in 43 characters.</summary>
-    public const int TokenBytes = 32;
-
     public async Task<DataOutput<SellerInvitationCommandOutput?>> HandleAsync(InviteSellerCommand command,
         CancellationToken cancellationToken = default)
     {
@@ -89,8 +85,8 @@ public class InviteSellerCommandHandler(
         }
 
         // Step 5: the single-use token; only its hash is kept.
-        var token = Base64UrlEncode(RandomNumberGenerator.GetBytes(TokenBytes));
-        var invitation = SellerInvitation.Create(email, HashToken(token), heimdallResult, command.ActingIdentityId, now);
+        var token = InvitationTokens.New();
+        var invitation = SellerInvitation.Create(email, InvitationTokens.Hash(token), heimdallResult, command.ActingIdentityId, now);
 
         // Step 7, FR-PL-03: the email is saved with the invitation, then tried.
         invitation.OutgoingEmail = outbox.Queue(
@@ -111,10 +107,4 @@ public class InviteSellerCommandHandler(
         return output.WithData(SellerInvitationCommandOutput.From(invitation, now))
             .WithMessage(SellerInvitationMessages.Created);
     }
-
-    /// <summary>How an invitation's token is kept, and looked up when its link is opened.</summary>
-    public static byte[] HashToken(string token) => SHA256.HashData(Encoding.ASCII.GetBytes(token));
-
-    private static string Base64UrlEncode(byte[] bytes) =>
-        Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }
