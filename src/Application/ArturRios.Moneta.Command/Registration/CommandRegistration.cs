@@ -4,6 +4,7 @@ using ArturRios.Moneta.Command.Handlers;
 using ArturRios.Moneta.Command.Input;
 using ArturRios.Moneta.Command.Output;
 using ArturRios.Moneta.Command.Validation;
+using ArturRios.Moneta.Shared.Sellers;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -43,6 +44,14 @@ public static class CommandRegistration
         // UC-03.
         services.AddScoped<ICommandHandlerAsync<ChangeSellerStateCommand, PlatformSellerCommandOutput>,
             ChangeSellerStateCommandHandler>();
+
+        // UC-04.
+        services.AddScoped<SellerAccess>();
+        services.AddScoped<IValidator<InviteMemberCommand>, InviteMemberCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<InviteMemberCommand, MemberInvitationCommandOutput>,
+            InviteMemberCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<RevokeMemberInvitationCommand, MemberInvitationCommandOutput>,
+            RevokeMemberInvitationCommandHandler>();
 
         return services;
     }

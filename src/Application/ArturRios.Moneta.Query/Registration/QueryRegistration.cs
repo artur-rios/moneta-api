@@ -32,6 +32,9 @@ public static class QueryRegistration
         services.AddScoped<IPaginatedQueryHandlerAsync<ListPlatformSellersQuery, PlatformSellerQueryOutput>,
             ListPlatformSellersQueryHandler>();
 
+        // UC-04.
+        services.AddScoped<IQueryHandlerAsync<ListMembersQuery, MembersQueryOutput>, ListMembersQueryHandler>();
+
         return services;
     }
 }
