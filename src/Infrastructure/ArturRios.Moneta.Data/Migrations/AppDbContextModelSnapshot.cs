@@ -448,6 +448,71 @@ namespace ArturRios.Moneta.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Price", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("AmountBrl")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount_brl");
+
+                    b.Property<long?>("AmountUsd")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount_usd");
+
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
+                    b.Property<string>("Interval")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("interval");
+
+                    b.Property<bool>("PerSeat")
+                        .HasColumnType("boolean")
+                        .HasColumnName("per_seat");
+
+                    b.Property<long>("ProductId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("product_id");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<int?>("TrialDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("trial_days");
+
+                    b.Property<DateTimeOffset?>("UsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("used_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_price");
+
+                    b.HasIndex("ProductId")
+                        .HasDatabaseName("ix_price_product_id");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_price_public_id");
+
+                    b.ToTable("price", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_price_amount", "(amount_brl IS NOT NULL OR amount_usd IS NOT NULL) AND (amount_brl IS NULL OR amount_brl > 0) AND (amount_usd IS NULL OR amount_usd > 0)");
+
+                            t.HasCheckConstraint("ck_price_trial_days", "trial_days IS NULL OR trial_days BETWEEN 1 AND 365");
+                        });
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Product", b =>
                 {
                     b.Property<long>("Id")
@@ -744,6 +809,18 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasConstraintName("fk_payment_order_entry_seller_seller_id");
 
                     b.Navigation("PaymentAccount");
+                });
+
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Price", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_price_product_product_id");
+
+                    b.Navigation("Product");
                 });
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Product", b =>

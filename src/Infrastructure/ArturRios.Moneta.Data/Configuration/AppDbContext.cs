@@ -35,6 +35,8 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
 
     public DbSet<Product> Products => Set<Product>();
 
+    public DbSet<Price> Prices => Set<Price>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.UseSnakeCaseNamingConvention();
 
@@ -52,5 +54,6 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
         modelBuilder.Entity<PaymentAccount>().Configure();
         modelBuilder.Entity<PaymentOrderEntry>().Configure();
         modelBuilder.Entity<Product>().Configure();
+        modelBuilder.Entity<Price>().Configure();
     }
 }

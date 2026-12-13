@@ -90,6 +90,12 @@ All notable changes to this project are documented here. The format follows
   at most 2000, `PUT …/products/{id}` to change its name and description, and `POST …/products/{id}/archive`, for
   Owners and Admins of an active seller. A product's kind never changes (`400`); archiving one again changes nothing.
   Each change is kept in the change history. A new `product` table.
+- Prices (UC-17, moneta-docs#15): `POST /api/sellers/{sellerId}/products/{id}/prices` prices a product that is not
+  archived, in BRL, USD or both (whole minor units, greater than zero); a plan's price is `Monthly` or `Yearly`, with
+  an optional trial of 1 to 365 days and a per-seat setting, and a one-off product's price has none of those.
+  `PUT /api/sellers/{sellerId}/prices/{id}` replaces its terms until a checkout has used it (`409` after), and
+  `POST …/prices/{id}/archive` archives it, for Owners and Admins of an active seller. The products list now carries
+  each product's prices. Each change is kept in the change history. A new `price` table.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 
