@@ -35,3 +35,9 @@ public class PaymentOrdersQueryOutput : QueryOutput
 {
     public IReadOnlyList<PaymentOrderView> Orders { get; init; } = [];
 }
+
+/// <summary>A seller's products, archived ones included, oldest first.</summary>
+public class ProductsQueryOutput : QueryOutput
+{
+    public IReadOnlyList<ArturRios.Moneta.Shared.Catalogue.ProductView> Products { get; init; } = [];
+}

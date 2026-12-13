@@ -22,3 +22,12 @@ public class ListPaymentOrdersQuery : BaseQuery
     /// <summary>The caller's Heimdall identity, who must be a member of the seller.</summary>
     public Guid IdentityId { get; set; }
 }
+
+/// <summary><c>GET /api/sellers/{sellerId}/products</c> (UC-16 step 1).</summary>
+public class ListProductsQuery : BaseQuery
+{
+    public Guid SellerId { get; set; }
+
+    /// <summary>The caller's Heimdall identity, who must be a member of the seller.</summary>
+    public Guid IdentityId { get; set; }
+}

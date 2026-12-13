@@ -85,6 +85,11 @@ All notable changes to this project are documented here. The format follows
   `DELETE /api/sellers/{sellerId}/payment-accounts/{id}` takes the account out of the list and every payment order; it
   is kept, removed, for the payments made through it, and its company can be connected again. Either answers `404`
   for an account the seller does not have active. Both are recorded in the change history, never by value.
+- Products (UC-16, moneta-docs#14): `GET /api/sellers/{sellerId}/products` for any member, archived ones included;
+  `POST` to create a plan or a one-off product with a name of at most 200 characters and an optional description of
+  at most 2000, `PUT …/products/{id}` to change its name and description, and `POST …/products/{id}/archive`, for
+  Owners and Admins of an active seller. A product's kind never changes (`400`); archiving one again changes nothing.
+  Each change is kept in the change history. A new `product` table.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 
