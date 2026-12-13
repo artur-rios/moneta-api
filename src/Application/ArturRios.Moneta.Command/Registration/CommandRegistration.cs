@@ -62,6 +62,10 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<RevokeMemberInvitationCommand, MemberInvitationCommandOutput>,
             RevokeMemberInvitationCommandHandler>();
 
+        // UC-08.
+        services.AddScoped<ICommandHandlerAsync<ConnectPaymentAccountCommand, PaymentAccountCommandOutput>,
+            ConnectPaymentAccountCommandHandler>();
+
         return services;
     }
 }

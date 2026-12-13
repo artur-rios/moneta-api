@@ -29,6 +29,10 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
 
     public DbSet<FormerMember> FormerMembers => Set<FormerMember>();
 
+    public DbSet<PaymentAccount> PaymentAccounts => Set<PaymentAccount>();
+
+    public DbSet<PaymentOrderEntry> PaymentOrderEntries => Set<PaymentOrderEntry>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.UseSnakeCaseNamingConvention();
 
@@ -43,5 +47,7 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
         modelBuilder.Entity<MemberInvitation>().Configure();
         modelBuilder.Entity<ChangeEntry>().Configure();
         modelBuilder.Entity<FormerMember>().Configure();
+        modelBuilder.Entity<PaymentAccount>().Configure();
+        modelBuilder.Entity<PaymentOrderEntry>().Configure();
     }
 }

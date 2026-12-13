@@ -1,0 +1,31 @@
+using ArturRios.Mediator.Query;
+using ArturRios.Moneta.Shared.Payments;
+
+namespace ArturRios.Moneta.Query.Output;
+
+/// <summary>A seller's active payment accounts, oldest first, without secrets (FR-PA-05).</summary>
+public class PaymentAccountsQueryOutput : QueryOutput
+{
+    public IReadOnlyList<PaymentAccountView> Accounts { get; init; } = [];
+}
+
+/// <summary>The companies Moneta can connect accounts at.</summary>
+public class PaymentCompaniesQueryOutput : QueryOutput
+{
+    public IReadOnlyList<PaymentCompanyQueryOutput> Companies { get; init; } = [];
+}
+
+/// <summary>A company, and the credential fields an Owner gives to connect an account there, in its order.</summary>
+public class PaymentCompanyQueryOutput
+{
+    public string Company { get; init; } = string.Empty;
+    public IReadOnlyList<PaymentCredentialFieldQueryOutput> Fields { get; init; } = [];
+}
+
+/// <summary>A secret field is stored encrypted and only ever shown by its last four characters (FR-PA-05).</summary>
+public class PaymentCredentialFieldQueryOutput
+{
+    public string Name { get; init; } = string.Empty;
+    public string Label { get; init; } = string.Empty;
+    public bool Secret { get; init; }
+}

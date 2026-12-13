@@ -23,6 +23,7 @@ using ArturRios.Moneta.Shared.Sellers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace ArturRios.Moneta.Infrastructure.Registration;
 
@@ -104,6 +105,11 @@ public static class InfrastructureRegistration
         // dropping a company is this line and its package reference.
         services.AddStripePaymentGatewayFactory();
         services.AddSingleton<IPaymentGatewayCatalog, PaymentGatewayCatalog>();
+        services.AddSingleton<IPaymentCredentialModes>(provider =>
+            new PaymentCredentialModes(provider.GetRequiredService<IHostEnvironment>().IsProduction()));
+        services.AddSingleton<IPaymentNotificationAddresses>(new PaymentNotificationAddresses(settings.PublicAddresses));
+        services.AddScoped<IPaymentAccountConnections, PaymentAccountConnections>();
+        services.AddScoped<IStoredSecretSet, PaymentAccountSecrets>();
 
         return services;
     }
