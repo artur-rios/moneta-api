@@ -1,5 +1,6 @@
 using ArturRios.Billing.Stripe.Gateway;
 using ArturRios.Jwt;
+using ArturRios.Moneta.Infrastructure.Apps;
 using ArturRios.Moneta.Infrastructure.Configuration;
 using ArturRios.Moneta.Infrastructure.Email;
 using ArturRios.Moneta.Infrastructure.Health;
@@ -11,6 +12,7 @@ using ArturRios.Moneta.Infrastructure.RateLimiting;
 using ArturRios.Moneta.Infrastructure.Scheduling;
 using ArturRios.Moneta.Infrastructure.Secrets;
 using ArturRios.Moneta.Infrastructure.Sellers;
+using ArturRios.Moneta.Shared.Apps;
 using ArturRios.Moneta.Shared.Email;
 using ArturRios.Moneta.Shared.Health;
 using ArturRios.Moneta.Shared.Identity;
@@ -85,6 +87,9 @@ public static class InfrastructureRegistration
         services.AddScoped<ISellerInvitationAcceptance, SellerInvitationAcceptance>();
         services.AddScoped<IMemberInvitationAcceptance, MemberInvitationAcceptance>();
         services.AddScoped<IMembershipChanges, MembershipChanges>();
+
+        // UC-13: the App API's keys.
+        services.AddScoped<IApiKeyResolver, ApiKeyResolver>();
 
         services.AddSingleton(settings.RateLimits);
         services.AddSingleton<ITargetRateLimiter, TargetRateLimiter>();

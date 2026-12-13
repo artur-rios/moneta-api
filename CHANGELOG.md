@@ -102,6 +102,14 @@ All notable changes to this project are documented here. The format follows
   coupons' codes included); a percentage or a fixed amount in BRL or USD; a duration of once, a number of periods or
   forever; and optionally an expiry, a limit of uses and the products it applies to. Coupons never change; archiving
   one again changes nothing. Each change is kept in the change history. New `coupon` and `coupon_product` tables.
+- Integrations and API keys (UC-13, moneta-docs#17): `GET /api/sellers/{sellerId}/integrations` for any member,
+  each live integration with its active keys' prefix, creation and last use; `POST` to create one, with a name unique
+  among the seller's integrations ignoring case (`409`); `DELETE …/integrations/{id}`, which revokes its keys;
+  `POST …/integrations/{id}/api-keys`, whose answer holds the key, shown that once; and
+  `DELETE …/api-keys/{keyId}` to revoke one, for Owners and Admins of an active seller. Keys start `mk_`, are kept as
+  their SHA-256 and a 12-character prefix, any number are active at once, and the App API now accepts them and
+  refuses a revoked key, or a deleted integration's, from the next request on. A key's last use is recorded, to the
+  minute. Each change is kept in the change history, without keys. New `integration` and `api_key` tables.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 
