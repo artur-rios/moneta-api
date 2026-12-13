@@ -84,6 +84,14 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<ArchiveProductCommand, ProductCommandOutput>,
             ArchiveProductCommandHandler>();
 
+        // UC-17.
+        services.AddScoped<IValidator<CreatePriceCommand>, CreatePriceCommandValidator>();
+        services.AddScoped<IValidator<UpdatePriceCommand>, UpdatePriceCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<CreatePriceCommand, PriceCommandOutput>, CreatePriceCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<UpdatePriceCommand, PriceCommandOutput>, UpdatePriceCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<ArchivePriceCommand, PriceCommandOutput>,
+            ArchivePriceCommandHandler>();
+
         // UC-09.
         services.AddScoped<ICommandHandlerAsync<ChangePaymentOrdersCommand, PaymentOrdersCommandOutput>,
             ChangePaymentOrdersCommandHandler>();
