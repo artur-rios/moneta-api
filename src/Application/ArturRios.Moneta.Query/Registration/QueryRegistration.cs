@@ -22,6 +22,11 @@ public static class QueryRegistration
         services.AddScoped<IPaginatedQueryHandlerAsync<ListSellerInvitationsQuery, SellerInvitationQueryOutput>,
             ListSellerInvitationsQueryHandler>();
 
+        // UC-02.
+        services.AddScoped<IQueryHandlerAsync<GetInvitationQuery, InvitationQueryOutput>, GetInvitationQueryHandler>();
+        services.AddScoped<IQueryHandlerAsync<ListMySellersQuery, SellerMembershipsQueryOutput>,
+            ListMySellersQueryHandler>();
+
         return services;
     }
 }

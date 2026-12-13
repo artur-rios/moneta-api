@@ -61,6 +61,12 @@ public sealed class HeimdallClient(
         _sender.SendAsync<HeimdallAnswer<HeimdallSignIn>>(HttpMethod.Post, "api/auth/google",
             new { scopeId = settings.ScopeId, idToken, nonce }, "Google sign-in", cancellationToken);
 
+    public Task<ServiceResult<HeimdallAnswer<HeimdallPerson>>> GetPersonAsync(Guid identityId, string accessToken,
+        CancellationToken cancellationToken) =>
+        _sender.SendAsync<HeimdallAnswer<HeimdallPerson>>(HttpMethod.Get, $"api/persons/{identityId}", null,
+            "person lookup", cancellationToken,
+            request => request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken));
+
     /// <remarks>
     ///     A cached token Heimdall no longer accepts (401) is dropped, and the invitation sent once more with a new one.
     ///     A 429 is a wait, not a refusal; any other 4xx is a refusal only Heimdall's configuration fixes: the

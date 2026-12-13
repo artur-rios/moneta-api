@@ -19,6 +19,10 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
 
     public DbSet<OutgoingEmail> OutgoingEmails => Set<OutgoingEmail>();
 
+    public DbSet<Seller> Sellers => Set<Seller>();
+
+    public DbSet<Member> Members => Set<Member>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.UseSnakeCaseNamingConvention();
 
@@ -28,5 +32,7 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
 
         modelBuilder.Entity<SellerInvitation>().Configure();
         modelBuilder.Entity<OutgoingEmail>().Configure();
+        modelBuilder.Entity<Seller>().Configure();
+        modelBuilder.Entity<Member>().Configure();
     }
 }

@@ -10,6 +10,7 @@ using ArturRios.Moneta.Infrastructure.Payments;
 using ArturRios.Moneta.Infrastructure.RateLimiting;
 using ArturRios.Moneta.Infrastructure.Scheduling;
 using ArturRios.Moneta.Infrastructure.Secrets;
+using ArturRios.Moneta.Infrastructure.Sellers;
 using ArturRios.Moneta.Shared.Email;
 using ArturRios.Moneta.Shared.Health;
 using ArturRios.Moneta.Shared.Identity;
@@ -18,6 +19,7 @@ using ArturRios.Moneta.Shared.Payments;
 using ArturRios.Moneta.Shared.RateLimiting;
 using ArturRios.Moneta.Shared.Scheduling;
 using ArturRios.Moneta.Shared.Secrets;
+using ArturRios.Moneta.Shared.Sellers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -78,6 +80,8 @@ public static class InfrastructureRegistration
         services.AddScoped<IEmailOutbox, EmailOutbox>();
         services.AddSingleton<IUiLinks>(new UiLinks(settings.PublicAddresses));
         services.AddScoped<IScheduledJob, SendQueuedEmailsJob>();
+
+        services.AddScoped<ISellerInvitationAcceptance, SellerInvitationAcceptance>();
 
         services.AddSingleton(settings.RateLimits);
         services.AddSingleton<ITargetRateLimiter, TargetRateLimiter>();

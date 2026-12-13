@@ -43,7 +43,7 @@ internal static class SignInRelay
 
     /// <summary>The output for a sign-in Heimdall accepted: a challenge, or a token Moneta trusts.</summary>
     public static async Task<DataOutput<SignInCommandOutput?>> CompleteAsync(HeimdallSignIn? signIn,
-        IHeimdallTokenReader reader, CancellationToken cancellationToken)
+        IHeimdallTokenReader reader, MemberProfiles profiles, CancellationToken cancellationToken)
     {
         var output = DataOutput<SignInCommandOutput?>.New;
 
@@ -78,6 +78,8 @@ internal static class SignInRelay
         {
             return output.WithError(AuthMessages.NoAccess);
         }
+
+        await profiles.CopyAsync(identity.IdentityId, signIn.Token, cancellationToken);
 
         return output.WithData(new SignInCommandOutput
         {

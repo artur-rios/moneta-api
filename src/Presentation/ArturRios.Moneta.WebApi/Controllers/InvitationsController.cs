@@ -1,0 +1,72 @@
+using ArturRios.Mediator.Command;
+using ArturRios.Mediator.Query;
+using ArturRios.Moneta.Command.Input;
+using ArturRios.Moneta.Command.Output;
+using ArturRios.Moneta.Query.Input;
+using ArturRios.Moneta.Query.Output;
+using ArturRios.Moneta.Shared.Messages;
+using ArturRios.Moneta.WebApi.RateLimiting;
+using ArturRios.Moneta.WebApi.Security;
+using ArturRios.Output;
+using ArturRios.Util.WebApi.AspNetCore;
+using ArturRios.Util.WebApi.Security.Attributes;
+using ArturRios.Util.WebApi.Security.Extensions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+
+namespace ArturRios.Moneta.WebApi.Controllers;
+
+/// <summary>
+///     The invitation links (UC-02): anyone holding a link reads what it invites to, and the person it was sent to,
+///     signed in, accepts it.
+/// </summary>
+[Route("api/invitations")]
+public class InvitationsController(CommandMediator commandMediator, QueryMediator queryMediator) : Controller
+{
+    /// <summary>
+    ///     What the link invites to, and the address it was sent to. 404 for a link no invitation has; 409 saying which
+    ///     when it was used, revoked or has expired.
+    /// </summary>
+    [HttpGet("{token}")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitingConfiguration.AnonymousAddressPolicy)]
+    [ProducesResponseType<DataOutput<InvitationQueryOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<InvitationQueryOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<InvitationQueryOutput>>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<DataOutput<InvitationQueryOutput?>>> Get(string token) =>
+        (await queryMediator.ExecuteQueryAsync<GetInvitationQuery, InvitationQueryOutput>(
+            new GetInvitationQuery { Token = token }, HttpContext.RequestAborted))
+        .ToActionResult(statusMap: InvitationMessageMap.StatusCodes);
+
+    /// <summary>
+    ///     Accepts a seller invitation sent to the signed-in person's Heimdall email: creates the seller, with them as its
+    ///     first Owner. 403 when it was sent to another address; 409 when it was used, revoked or has expired; 503 when
+    ///     Heimdall could not confirm the address.
+    /// </summary>
+    [HttpPost("{token}/accept")]
+    [RoleRequirement((int)CallerKind.Member, (int)CallerKind.PlatformAdmin)]
+    [ProducesResponseType<DataOutput<SellerMembershipCommandOutput>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<DataOutput<SellerMembershipCommandOutput>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<SellerMembershipCommandOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<SellerMembershipCommandOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<SellerMembershipCommandOutput>>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<DataOutput<SellerMembershipCommandOutput>>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<DataOutput<SellerMembershipCommandOutput?>>> Accept(string token,
+        [FromBody] AcceptSellerInvitationCommand command)
+    {
+        command.Token = token;
+        command.ActingIdentityId = HttpContext.GetUser<MonetaCaller>()!.Id;
+        command.AccessToken = BearerToken(Request);
+
+        return (await commandMediator.ExecuteCommandAsync<AcceptSellerInvitationCommand, SellerMembershipCommandOutput>(
+            command)).ToActionResult(statusMap: InvitationMessageMap.StatusCodes);
+    }
+
+    /// <summary>The bearer token the request was authenticated with.</summary>
+    internal static string BearerToken(HttpRequest request)
+    {
+        var header = request.Headers.Authorization.ToString();
+
+        return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header["Bearer ".Length..].Trim() : string.Empty;
+    }
+}
