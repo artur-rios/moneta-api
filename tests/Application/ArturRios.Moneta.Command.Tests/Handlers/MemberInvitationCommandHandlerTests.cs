@@ -56,7 +56,10 @@ public class MemberInvitationCommandHandlerTests
 
     private InviteMemberCommand Command(string email, string? role = "Admin", Guid? caller = null) => new()
     {
-        Email = email, Role = role, SellerId = _seller.PublicId, ActingIdentityId = caller ?? _owner
+        Email = email,
+        Role = role,
+        SellerId = _seller.PublicId,
+        ActingIdentityId = caller ?? _owner
     };
 
     private async Task<Guid> MemberAsync(MemberRole role, string email = "mia@example.com")
@@ -272,7 +275,9 @@ public class MemberInvitationCommandHandlerTests
         // When
         var result = await Revoke().HandleAsync(new RevokeMemberInvitationCommand
         {
-            SellerId = _seller.PublicId, InvitationId = invitation.PublicId, ActingIdentityId = _owner
+            SellerId = _seller.PublicId,
+            InvitationId = invitation.PublicId,
+            ActingIdentityId = _owner
         }, Token);
 
         // Then
@@ -305,7 +310,9 @@ public class MemberInvitationCommandHandlerTests
         // When
         var result = await Revoke().HandleAsync(new RevokeMemberInvitationCommand
         {
-            SellerId = _seller.PublicId, InvitationId = invitation.PublicId, ActingIdentityId = _owner
+            SellerId = _seller.PublicId,
+            InvitationId = invitation.PublicId,
+            ActingIdentityId = _owner
         }, Token);
 
         // Then
@@ -323,7 +330,9 @@ public class MemberInvitationCommandHandlerTests
         // When
         var result = await Revoke().HandleAsync(new RevokeMemberInvitationCommand
         {
-            SellerId = _seller.PublicId, InvitationId = invitation.PublicId, ActingIdentityId = _owner
+            SellerId = _seller.PublicId,
+            InvitationId = invitation.PublicId,
+            ActingIdentityId = _owner
         }, Token);
 
         // Then
@@ -341,7 +350,9 @@ public class MemberInvitationCommandHandlerTests
         // When
         var result = await Revoke().HandleAsync(new RevokeMemberInvitationCommand
         {
-            SellerId = _seller.PublicId, InvitationId = invitation.PublicId, ActingIdentityId = admin
+            SellerId = _seller.PublicId,
+            InvitationId = invitation.PublicId,
+            ActingIdentityId = admin
         }, Token);
 
         // Then

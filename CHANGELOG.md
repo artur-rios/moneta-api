@@ -42,3 +42,9 @@ All notable changes to this project are documented here. The format follows
   name with their state, creation date and number of members, and nothing inside them;
   `POST /api/platform/sellers/{id}/suspend` and `/reactivate`, for the platform admin alone, change the state and
   record it in the seller's change history.
+- A seller's members (UC-04, moneta-docs#5): `GET /api/sellers/{sellerId}/members` lists them, by name, with the
+  open member invitations, to any member; `POST /api/sellers/{sellerId}/member-invitations` and
+  `DELETE /api/sellers/{sellerId}/member-invitations/{id}` let its Owners invite an address as an Owner, Admin or
+  Viewer (Heimdall's registration invitation, then Moneta's bilingual email) and revoke open invitations.
+- Every seller-area request is checked the same way: the caller must be a member of the seller, which is otherwise
+  answered as if it did not exist; their role must allow the operation; and a suspended seller is read-only.
