@@ -83,6 +83,7 @@ public static class InfrastructureRegistration
 
         services.AddScoped<ISellerInvitationAcceptance, SellerInvitationAcceptance>();
         services.AddScoped<IMemberInvitationAcceptance, MemberInvitationAcceptance>();
+        services.AddScoped<IMembershipChanges, MembershipChanges>();
 
         services.AddSingleton(settings.RateLimits);
         services.AddSingleton<ITargetRateLimiter, TargetRateLimiter>();

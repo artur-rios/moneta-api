@@ -52,3 +52,10 @@ All notable changes to this project are documented here. The format follows
   seller's name and the role offered; `POST /api/invitations/{token}/accept` makes the signed-in person, at the
   invitation's address, a member of the seller in that role, once, even while the seller is suspended. A person
   already a member of the seller is refused with `409`.
+- Changing a seller's team (UC-06, moneta-docs#7): `PUT /api/sellers/{sellerId}/members/{id}/role` and
+  `DELETE /api/sellers/{sellerId}/members/{id}` let its Owners change a member's role or remove them, and
+  `POST /api/sellers/{sellerId}/leave` lets any member leave, even a suspended seller. A seller always keeps an Owner:
+  a change that would leave none is refused with `409`, also when two Owners demote or remove each other at once.
+  Each change enters the seller's change history.
+- A person removed from a seller, or who left it, is answered `403` "You are no longer a member of this seller." on
+  every request to it, instead of `404`.

@@ -48,6 +48,11 @@ public static class CommandRegistration
 
         // UC-04.
         services.AddScoped<SellerAccess>();
+        services.AddScoped<IValidator<ChangeMemberRoleCommand>, ChangeMemberRoleCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<ChangeMemberRoleCommand, MemberCommandOutput>,
+            ChangeMemberRoleCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<RemoveMemberCommand, MemberCommandOutput>, RemoveMemberCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<LeaveSellerCommand, MemberCommandOutput>, LeaveSellerCommandHandler>();
         services.AddScoped<IValidator<InviteMemberCommand>, InviteMemberCommandValidator>();
         services.AddScoped<ICommandHandlerAsync<InviteMemberCommand, MemberInvitationCommandOutput>,
             InviteMemberCommandHandler>();

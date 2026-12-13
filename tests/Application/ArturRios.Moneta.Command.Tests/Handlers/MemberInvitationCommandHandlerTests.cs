@@ -45,10 +45,10 @@ public class MemberInvitationCommandHandlerTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private InviteMemberCommandHandler Invite() => new(_invitations, _members, new SellerAccess(_members),
+    private InviteMemberCommandHandler Invite() => new(_invitations, _members, new SellerAccess(_members, new AsyncFakeRepository<FormerMember, long>()),
         _heimdall.Object, _outbox.Object, _links.Object, new InviteMemberCommandValidator(), _clock);
 
-    private RevokeMemberInvitationCommandHandler Revoke() => new(_invitations, new SellerAccess(_members), _clock);
+    private RevokeMemberInvitationCommandHandler Revoke() => new(_invitations, new SellerAccess(_members, new AsyncFakeRepository<FormerMember, long>()), _clock);
 
     private void HeimdallAnswers(RegistrationInvitationOutcome outcome) =>
         _heimdall.Setup(heimdall => heimdall.SendRegistrationInvitationAsync(It.IsAny<string>(), It.IsAny<TimeSpan>(),

@@ -230,4 +230,156 @@ public class SellerMembersControllerTests(FunctionalFixture fixture) : Functiona
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal(SellerAccessMessages.Suspended, Error(await JsonAsync(response)));
     }
+
+    private static Guid MemberId(Seller seller, Guid identity) =>
+        seller.Members.Single(x => x.HeimdallIdentityId == identity).PublicId;
+
+    private async Task<int> OwnersAsync(WebApiHost<Program> server, Seller seller)
+    {
+        await using var scope = server.Services.CreateAsyncScope();
+
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Members
+            .CountAsync(x => x.Seller.PublicId == seller.PublicId && x.Role == MemberRole.Owner, Token);
+    }
+
+    [FunctionalFact]
+    public async Task GivenAnOwner_WhenTheyChangeAViewersRole_ThenTheListShowsItAndTheChangeIsRecorded()
+    {
+        // Given
+        var server = StartServer();
+        var viewer = Guid.NewGuid();
+        var seller = await SellerAsync(server, others: (viewer, MemberRole.Viewer));
+        var path = $"/api/sellers/{seller.PublicId}";
+
+        // When
+        var changed = await server.Client.SendAsync(Request(HttpMethod.Put,
+            $"{path}/members/{MemberId(seller, viewer)}/role", new { role = "admin" }), Token);
+        var listed = await JsonAsync(await server.Client.SendAsync(Request(HttpMethod.Get, $"{path}/members"), Token));
+
+        // Then
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        Assert.Equal("Admin", (await JsonAsync(changed)).GetProperty("data").GetProperty("role").GetString());
+        Assert.Contains(listed.GetProperty("data").GetProperty("members").EnumerateArray(),
+            x => x.GetProperty("identityId").GetGuid() == viewer && x.GetProperty("role").GetString() == "Admin");
+        await using var scope = server.Services.CreateAsyncScope();
+        var entry = await scope.ServiceProvider.GetRequiredService<AppDbContext>().ChangeEntries
+            .SingleAsync(x => x.Seller.PublicId == seller.PublicId && x.RecordKind == ChangeRecordKind.Member, Token);
+        Assert.Equal(_owner, entry.Actor);
+    }
+
+    [FunctionalFact]
+    public async Task GivenTheOnlyOwner_WhenTheyDemoteThemselvesOrLeave_ThenTheSellerKeepsThem()
+    {
+        // Given
+        var server = StartServer();
+        var seller = await SellerAsync(server);
+        var path = $"/api/sellers/{seller.PublicId}";
+
+        // When
+        var demoted = await server.Client.SendAsync(Request(HttpMethod.Put,
+            $"{path}/members/{MemberId(seller, _owner)}/role", new { role = "Admin" }), Token);
+        var left = await server.Client.SendAsync(Request(HttpMethod.Post, $"{path}/leave"), Token);
+
+        // Then
+        Assert.Equal(HttpStatusCode.Conflict, demoted.StatusCode);
+        Assert.Equal(MemberMessages.LastOwner, Error(await JsonAsync(demoted)));
+        Assert.Equal(HttpStatusCode.Conflict, left.StatusCode);
+        Assert.Equal(1, await OwnersAsync(server, seller));
+    }
+
+    [FunctionalTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GivenTwoOwners_WhenEachDemotesOrRemovesTheOtherAtOnce_ThenOneIsRefusedAndAnOwnerRemains(
+        bool remove)
+    {
+        // Given
+        var server = StartServer();
+        var other = Guid.NewGuid();
+        var seller = await SellerAsync(server, others: (other, MemberRole.Owner));
+        var path = $"/api/sellers/{seller.PublicId}";
+
+        HttpRequestMessage Against(Guid target, Guid caller) => remove
+            ? Request(HttpMethod.Delete, $"{path}/members/{MemberId(seller, target)}", caller: caller)
+            : Request(HttpMethod.Put, $"{path}/members/{MemberId(seller, target)}/role", new { role = "Viewer" },
+                caller);
+
+        // When
+        var responses = await Task.WhenAll(server.Client.SendAsync(Against(other, _owner), Token),
+            server.Client.SendAsync(Against(_owner, other), Token));
+
+        // Then
+        var codes = responses.Select(response => response.StatusCode).ToList();
+        Assert.Contains(HttpStatusCode.OK, codes);
+        Assert.DoesNotContain(HttpStatusCode.InternalServerError, codes);
+        Assert.Equal(1, await OwnersAsync(server, seller));
+    }
+
+    [FunctionalFact]
+    public async Task GivenARemovedMember_WhenTheyCallTheSellerAgain_ThenTheyAreToldTheyAreNoLongerAMember()
+    {
+        // Given
+        var server = StartServer();
+        var viewer = Guid.NewGuid();
+        var seller = await SellerAsync(server, others: (viewer, MemberRole.Viewer));
+        var path = $"/api/sellers/{seller.PublicId}";
+
+        // When
+        var removed = await server.Client.SendAsync(Request(HttpMethod.Delete,
+            $"{path}/members/{MemberId(seller, viewer)}"), Token);
+        var again = await server.Client.SendAsync(Request(HttpMethod.Get, $"{path}/members", caller: viewer), Token);
+        var theirs = await JsonAsync(await server.Client.SendAsync(Request(HttpMethod.Get, "/api/me/sellers",
+            caller: viewer), Token));
+
+        // Then
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, again.StatusCode);
+        Assert.Equal(SellerAccessMessages.NoLongerMember, Error(await JsonAsync(again)));
+        Assert.Empty(theirs.GetProperty("data").GetProperty("sellers").EnumerateArray());
+    }
+
+    [FunctionalFact]
+    public async Task GivenAViewerOfASuspendedSeller_WhenTheyLeave_ThenTheyAreGoneWhileItsOwnerCannotRemoveAnyone()
+    {
+        // Given
+        var server = StartServer();
+        var viewer = Guid.NewGuid();
+        var admin = Guid.NewGuid();
+        var seller = await SellerAsync(server, SellerState.Suspended, (viewer, MemberRole.Viewer),
+            (admin, MemberRole.Admin));
+        var path = $"/api/sellers/{seller.PublicId}";
+
+        // When
+        var left = await server.Client.SendAsync(Request(HttpMethod.Post, $"{path}/leave", caller: viewer), Token);
+        var removal = await server.Client.SendAsync(Request(HttpMethod.Delete,
+            $"{path}/members/{MemberId(seller, admin)}"), Token);
+
+        // Then
+        Assert.Equal(HttpStatusCode.OK, left.StatusCode);
+        Assert.Equal(MemberMessages.Left, (await JsonAsync(left)).GetProperty("messages")[0].GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, removal.StatusCode);
+        Assert.Equal(SellerAccessMessages.Suspended, Error(await JsonAsync(removal)));
+    }
+
+    [FunctionalFact]
+    public async Task GivenABadRoleOrAnUnknownMember_WhenAnOwnerChangesARole_ThenItSaysWhich()
+    {
+        // Given
+        var server = StartServer();
+        var viewer = Guid.NewGuid();
+        var seller = await SellerAsync(server, others: (viewer, MemberRole.Viewer));
+        var path = $"/api/sellers/{seller.PublicId}";
+
+        // When
+        var bad = await server.Client.SendAsync(Request(HttpMethod.Put,
+            $"{path}/members/{MemberId(seller, viewer)}/role", new { role = "Boss" }), Token);
+        var unknown = await server.Client.SendAsync(Request(HttpMethod.Put,
+            $"{path}/members/{Guid.NewGuid()}/role", new { role = "Admin" }), Token);
+
+        // Then
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.Equal(MemberMessages.RoleInvalid, Error(await JsonAsync(bad)));
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal(MemberMessages.NotFound, Error(await JsonAsync(unknown)));
+    }
 }

@@ -21,7 +21,9 @@ public sealed record SellerAccessResult(Member? Member, IReadOnlyList<string> Er
 ///     only if they are a member of it, else it is answered as if it did not exist; their role must allow the operation
 ///     (§7); and a suspended seller may be read, not changed (FR-PL-14).
 /// </summary>
-public class SellerAccess(IAsyncReadOnlyRepository<Member, long> members)
+public class SellerAccess(
+    IAsyncReadOnlyRepository<Member, long> members,
+    IAsyncReadOnlyRepository<FormerMember, long> formerMembers)
 {
     public async Task<SellerAccessResult> CheckAsync(Guid sellerId, Guid identityId, SellerPermission permission,
         CancellationToken cancellationToken = default)
@@ -33,7 +35,11 @@ public class SellerAccess(IAsyncReadOnlyRepository<Member, long> members)
 
         if (member is null)
         {
-            return SellerAccessResult.Refused(SellerAccessMessages.NotFound);
+            // FR-MB-10: someone removed, or who left, is told so; anyone else learns nothing of the seller.
+            var former = await formerMembers.Query()
+                .AnyAsync(x => x.Seller.PublicId == sellerId && x.HeimdallIdentityId == identityId, cancellationToken);
+
+            return SellerAccessResult.Refused(former ? SellerAccessMessages.NoLongerMember : SellerAccessMessages.NotFound);
         }
 
         if (!Allows(member.Role, permission))
@@ -41,7 +47,8 @@ public class SellerAccess(IAsyncReadOnlyRepository<Member, long> members)
             return SellerAccessResult.Refused(SellerAccessMessages.RoleForbids, member);
         }
 
-        return permission != SellerPermission.Read && member.Seller.State == SellerState.Suspended
+        return permission is not (SellerPermission.Read or SellerPermission.Leave) &&
+               member.Seller.State == SellerState.Suspended
             ? SellerAccessResult.Refused(SellerAccessMessages.Suspended, member)
             : SellerAccessResult.Granted(member);
     }
@@ -50,6 +57,7 @@ public class SellerAccess(IAsyncReadOnlyRepository<Member, long> members)
     {
         SellerPermission.Read => true,
         SellerPermission.ManageMembers => role == MemberRole.Owner,
+        SellerPermission.Leave => true,
         _ => false
     };
 }

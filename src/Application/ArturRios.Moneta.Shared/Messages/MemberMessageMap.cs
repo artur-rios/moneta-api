@@ -9,6 +9,11 @@ public static class MemberMessageMap
         new Dictionary<string, int>(SellerAccessMessages.StatusCodes)
         {
             [MemberMessages.Retrieved] = HttpStatusCodes.Ok,
+            [MemberMessages.RoleChanged] = HttpStatusCodes.Ok,
+            [MemberMessages.Removed] = HttpStatusCodes.Ok,
+            [MemberMessages.Left] = HttpStatusCodes.Ok,
+            [MemberMessages.NotFound] = HttpStatusCodes.NotFound,
+            [MemberMessages.LastOwner] = HttpStatusCodes.Conflict,
             [MemberInvitationMessages.Created] = HttpStatusCodes.Created,
             [MemberInvitationMessages.Revoked] = HttpStatusCodes.Ok,
             [MemberInvitationMessages.EmailRequired] = HttpStatusCodes.BadRequest,

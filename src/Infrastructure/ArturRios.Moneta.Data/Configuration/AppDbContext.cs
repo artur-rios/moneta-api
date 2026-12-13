@@ -27,6 +27,8 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
 
     public DbSet<ChangeEntry> ChangeEntries => Set<ChangeEntry>();
 
+    public DbSet<FormerMember> FormerMembers => Set<FormerMember>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.UseSnakeCaseNamingConvention();
 
@@ -40,5 +42,6 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
         modelBuilder.Entity<Member>().Configure();
         modelBuilder.Entity<MemberInvitation>().Configure();
         modelBuilder.Entity<ChangeEntry>().Configure();
+        modelBuilder.Entity<FormerMember>().Configure();
     }
 }

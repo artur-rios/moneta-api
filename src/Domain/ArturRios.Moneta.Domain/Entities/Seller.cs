@@ -84,5 +84,43 @@ public class Seller : Entity<long>
         return true;
     }
 
+    /// <summary>Gives <paramref name="member" /> another role, recorded with who and when (FR-MB-06, FR-RP-04); false when
+    ///     they already have it. Whether the seller keeps an Owner is checked by the caller, under a lock (FR-MB-09).</summary>
+    public bool ChangeRole(Member member, MemberRole role, Guid actor, DateTimeOffset now)
+    {
+        if (member.Role == role)
+        {
+            return false;
+        }
+
+        Changes.Add(MemberChange(member, actor, now, RoleJson(member.Role), RoleJson(role)));
+        member.Role = role;
+
+        return true;
+    }
+
+    /// <summary>Removes <paramref name="member" />, who was removed or left (FR-MB-07, FR-MB-08), recorded with who and
+    ///     when.</summary>
+    public void EndMembership(Member member, Guid actor, DateTimeOffset now)
+    {
+        Changes.Add(MemberChange(member, actor, now,
+            JsonSerializer.Serialize(new { role = member.Role.ToString(), email = member.Email }), null));
+        Members.Remove(member);
+    }
+
+    private ChangeEntry MemberChange(Member member, Guid actor, DateTimeOffset now, string? before, string? after) =>
+        new()
+        {
+            Seller = this,
+            Actor = actor,
+            RecordKind = ChangeRecordKind.Member,
+            RecordId = member.PublicId,
+            Before = before,
+            After = after,
+            At = now
+        };
+
+    private static string RoleJson(MemberRole role) => JsonSerializer.Serialize(new { role = role.ToString() });
+
     private static string StateJson(SellerState state) => JsonSerializer.Serialize(new { state = state.ToString() });
 }

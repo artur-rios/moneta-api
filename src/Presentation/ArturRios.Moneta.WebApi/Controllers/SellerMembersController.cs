@@ -28,6 +28,7 @@ public class SellerMembersController(CommandMediator commandMediator, QueryMedia
     /// <summary>The seller's members, by name, with their emails and roles, and its open member invitations.</summary>
     [HttpGet("members")]
     [ProducesResponseType<DataOutput<MembersQueryOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<MembersQueryOutput>>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<DataOutput<MembersQueryOutput>>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<DataOutput<MembersQueryOutput?>>> List(Guid sellerId) =>
         (await queryMediator.ExecuteQueryAsync<ListMembersQuery, MembersQueryOutput>(
@@ -68,5 +69,53 @@ public class SellerMembersController(CommandMediator commandMediator, QueryMedia
     public async Task<ActionResult<DataOutput<MemberInvitationCommandOutput?>>> Revoke(Guid sellerId, Guid id) =>
         (await commandMediator.ExecuteCommandAsync<RevokeMemberInvitationCommand, MemberInvitationCommandOutput>(
             new RevokeMemberInvitationCommand { SellerId = sellerId, InvitationId = id, ActingIdentityId = Caller }))
+        .ToActionResult(statusMap: MemberMessageMap.StatusCodes);
+
+    /// <summary>
+    ///     Gives a member another role: Owner, Admin or Viewer. Owners only. 409 when it would leave the seller without an
+    ///     Owner; 404 for a member the seller does not have; 403 while the seller is suspended.
+    /// </summary>
+    [HttpPut("members/{id:guid}/role")]
+    [ProducesResponseType<DataOutput<MemberCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<MemberCommandOutput>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<MemberCommandOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<MemberCommandOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<MemberCommandOutput>>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<DataOutput<MemberCommandOutput?>>> ChangeRole(Guid sellerId, Guid id,
+        [FromBody] ChangeMemberRoleCommand command)
+    {
+        command.SellerId = sellerId;
+        command.MemberId = id;
+        command.ActingIdentityId = Caller;
+
+        return (await commandMediator.ExecuteCommandAsync<ChangeMemberRoleCommand, MemberCommandOutput>(command))
+            .ToActionResult(statusMap: MemberMessageMap.StatusCodes);
+    }
+
+    /// <summary>
+    ///     Removes a member, who can then do nothing more in the seller. Owners only. 409 when it would leave the seller
+    ///     without an Owner; 404 for a member the seller does not have; 403 while the seller is suspended.
+    /// </summary>
+    [HttpDelete("members/{id:guid}")]
+    [ProducesResponseType<DataOutput<MemberCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<MemberCommandOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<MemberCommandOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<MemberCommandOutput>>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<DataOutput<MemberCommandOutput?>>> Remove(Guid sellerId, Guid id) =>
+        (await commandMediator.ExecuteCommandAsync<RemoveMemberCommand, MemberCommandOutput>(
+            new RemoveMemberCommand { SellerId = sellerId, MemberId = id, ActingIdentityId = Caller }))
+        .ToActionResult(statusMap: MemberMessageMap.StatusCodes);
+
+    /// <summary>
+    ///     The caller leaves the seller, whatever their role, even while it is suspended. 409 when they are its last Owner.
+    /// </summary>
+    [HttpPost("leave")]
+    [ProducesResponseType<DataOutput<MemberCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<MemberCommandOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<MemberCommandOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<MemberCommandOutput>>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<DataOutput<MemberCommandOutput?>>> Leave(Guid sellerId) =>
+        (await commandMediator.ExecuteCommandAsync<LeaveSellerCommand, MemberCommandOutput>(
+            new LeaveSellerCommand { SellerId = sellerId, ActingIdentityId = Caller }))
         .ToActionResult(statusMap: MemberMessageMap.StatusCodes);
 }

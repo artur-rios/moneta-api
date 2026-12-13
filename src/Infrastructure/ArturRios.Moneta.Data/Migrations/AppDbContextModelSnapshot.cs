@@ -71,6 +71,38 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.ToTable("change_entry", (string)null);
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.FormerMember", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<Guid>("HeimdallIdentityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("heimdall_identity_id");
+
+                    b.Property<long>("SellerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("seller_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_former_member");
+
+                    b.HasIndex("SellerId", "HeimdallIdentityId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_former_member_seller_id_heimdall_identity_id");
+
+                    b.ToTable("former_member", (string)null);
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Member", b =>
                 {
                     b.Property<long>("Id")
@@ -455,6 +487,18 @@ namespace ArturRios.Moneta.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_change_entry_seller_seller_id");
+
+                    b.Navigation("Seller");
+                });
+
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.FormerMember", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Seller", "Seller")
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_former_member_seller_seller_id");
 
                     b.Navigation("Seller");
                 });

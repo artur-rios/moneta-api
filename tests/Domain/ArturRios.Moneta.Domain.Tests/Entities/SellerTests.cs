@@ -140,4 +140,64 @@ public class SellerTests
         Assert.Equal(state, seller.State);
         Assert.Empty(seller.Changes);
     }
+
+    [UnitFact]
+    public void GivenAMember_WhenTheirRoleIsChanged_ThenItIsSavedAndRecordedWithWhoAndWhen()
+    {
+        // Given
+        var seller = Seller.Create("Alpha", "BR", s_now);
+        var member = Member.Create(seller, Guid.NewGuid(), "Ada", "ada@example.com", MemberRole.Admin, s_now);
+        var owner = Guid.NewGuid();
+
+        // When
+        var changed = seller.ChangeRole(member, MemberRole.Owner, owner, s_now.AddHours(1));
+
+        // Then
+        Assert.True(changed);
+        Assert.Equal(MemberRole.Owner, member.Role);
+        var entry = Assert.Single(seller.Changes);
+        Assert.Equal(ChangeRecordKind.Member, entry.RecordKind);
+        Assert.Equal(member.PublicId, entry.RecordId);
+        Assert.Equal(owner, entry.Actor);
+        Assert.Equal("""{"role":"Admin"}""", entry.Before);
+        Assert.Equal("""{"role":"Owner"}""", entry.After);
+        Assert.Equal(s_now.AddHours(1), entry.At);
+    }
+
+    [UnitFact]
+    public void GivenAMemberAlreadyInARole_WhenGivenIt_ThenNothingChangesOrIsRecorded()
+    {
+        // Given
+        var seller = Seller.Create("Alpha", "BR", s_now);
+        var member = Member.Create(seller, Guid.NewGuid(), "Ada", "ada@example.com", MemberRole.Viewer, s_now);
+
+        // When
+        var changed = seller.ChangeRole(member, MemberRole.Viewer, Guid.NewGuid(), s_now);
+
+        // Then
+        Assert.False(changed);
+        Assert.Empty(seller.Changes);
+    }
+
+    [UnitFact]
+    public void GivenAMember_WhenTheirMembershipEnds_ThenTheyAreNoLongerAMemberAndItIsRecorded()
+    {
+        // Given
+        var seller = Seller.Create("Alpha", "BR", s_now);
+        var stays = Member.Create(seller, Guid.NewGuid(), "Olga", "olga@example.com", MemberRole.Owner, s_now);
+        var member = Member.Create(seller, Guid.NewGuid(), "Ada", "ada@example.com", MemberRole.Viewer, s_now);
+
+        // When
+        seller.EndMembership(member, stays.HeimdallIdentityId, s_now.AddDays(1));
+
+        // Then
+        Assert.Equal([stays], seller.Members);
+        var entry = Assert.Single(seller.Changes);
+        Assert.Equal(ChangeRecordKind.Member, entry.RecordKind);
+        Assert.Equal(member.PublicId, entry.RecordId);
+        Assert.Equal(stays.HeimdallIdentityId, entry.Actor);
+        Assert.Equal("""{"role":"Viewer","email":"ada@example.com"}""", entry.Before);
+        Assert.Null(entry.After);
+        Assert.Equal(s_now.AddDays(1), entry.At);
+    }
 }
