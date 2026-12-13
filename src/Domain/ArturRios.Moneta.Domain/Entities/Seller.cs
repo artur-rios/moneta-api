@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using ArturRios.Data.Relational.Core.Entities;
 using ArturRios.Moneta.Domain.Enums;
 
@@ -46,6 +47,9 @@ public class Seller : Entity<long>
 
     public List<Member> Members { get; init; } = [];
 
+    /// <summary>The seller's change history; only the entries being added are loaded with it.</summary>
+    public List<ChangeEntry> Changes { get; init; } = [];
+
     /// <summary>A new seller, active, with the name trimmed and the country in upper case (FR-PL-06, FR-PL-09).</summary>
     public static Seller Create(string name, string country, DateTimeOffset now) => new()
     {
@@ -53,4 +57,32 @@ public class Seller : Entity<long>
         Country = country.Trim().ToUpperInvariant(),
         CreatedAt = now
     };
+
+    /// <summary>
+    ///     Suspends or reactivates the seller for the platform admin <paramref name="actor" /> (FR-PL-11), recording the
+    ///     change in its history (FR-RP-06). False, with nothing changed or recorded, when it is already in that state.
+    /// </summary>
+    public bool ChangeState(SellerState state, Guid actor, DateTimeOffset now)
+    {
+        if (State == state)
+        {
+            return false;
+        }
+
+        Changes.Add(new ChangeEntry
+        {
+            Seller = this,
+            Actor = actor,
+            RecordKind = ChangeRecordKind.SellerState,
+            RecordId = PublicId,
+            Before = StateJson(State),
+            After = StateJson(state),
+            At = now
+        });
+        State = state;
+
+        return true;
+    }
+
+    private static string StateJson(SellerState state) => JsonSerializer.Serialize(new { state = state.ToString() });
 }

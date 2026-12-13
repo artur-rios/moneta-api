@@ -23,5 +23,7 @@ internal static class SellerDbMap
         seller.Property(x => x.CreatedAt).IsRequired();
         seller.HasMany(x => x.Members).WithOne(x => x.Seller).HasForeignKey(x => x.SellerId)
             .OnDelete(DeleteBehavior.Restrict);
+        seller.HasMany(x => x.Changes).WithOne(x => x.Seller).HasForeignKey(x => x.SellerId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
