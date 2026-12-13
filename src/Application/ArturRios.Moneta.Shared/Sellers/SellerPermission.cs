@@ -18,6 +18,9 @@ public enum SellerPermission
     /// <summary>Create, change and archive products, prices and coupons: Owners and Admins (UC-16 to UC-18, BR-05).</summary>
     ManageCatalogue,
 
+    /// <summary>Create and delete integrations, their API keys and endpoints, and resend events: Owners and Admins (UC-13 to UC-15).</summary>
+    ManageIntegrations,
+
     /// <summary>Leave the seller: every role, even while it is suspended (UC-06 AF-07).</summary>
     Leave
 }

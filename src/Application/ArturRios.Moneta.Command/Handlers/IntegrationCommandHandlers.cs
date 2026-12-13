@@ -1,0 +1,202 @@
+using ArturRios.Data.Relational.Core.Interfaces;
+using ArturRios.Data.Relational.Core.Repositories;
+using ArturRios.Mediator.Command.Interfaces;
+using ArturRios.Moneta.Command.Input;
+using ArturRios.Moneta.Command.Output;
+using ArturRios.Moneta.Domain.Entities;
+using ArturRios.Moneta.Shared.Apps;
+using ArturRios.Moneta.Shared.Messages;
+using ArturRios.Moneta.Shared.Sellers;
+using ArturRios.Output;
+using FluentValidation;
+using Microsoft.EntityFrameworkCore;
+
+namespace ArturRios.Moneta.Command.Handlers;
+
+/// <summary>The integrations UC-13 acts on: the seller's own, not deleted (AF-04).</summary>
+internal static class LiveIntegrations
+{
+    public static Task<Integration?> FindAsync(this IAsyncRepository<Integration, long> integrations, Guid sellerId,
+        Guid integrationId, CancellationToken cancellationToken) =>
+        integrations.Query().Include(x => x.Seller).Include(x => x.ApiKeys)
+            .FirstOrDefaultAsync(x => x.PublicId == integrationId && x.Seller.PublicId == sellerId &&
+                                      x.DeletedAt == null, cancellationToken);
+}
+
+/// <summary>
+///     UC-13 step 2: an Owner or Admin of an active seller creates an integration under a name no other live integration
+///     of the seller has, ignoring case (FR-IN-01).
+/// </summary>
+public class CreateIntegrationCommandHandler(
+    SellerAccess access,
+    IAsyncRepository<Integration, long> integrations,
+    IValidator<CreateIntegrationCommand> validator,
+    TimeProvider clock) : ICommandHandlerAsync<CreateIntegrationCommand, IntegrationCommandOutput>
+{
+    public async Task<DataOutput<IntegrationCommandOutput?>> HandleAsync(CreateIntegrationCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<IntegrationCommandOutput?>.New;
+
+        // AF-01, AF-07.
+        var allowed = await access.CheckAsync(command.SellerId, command.ActingIdentityId,
+            SellerPermission.ManageIntegrations, cancellationToken);
+
+        if (!allowed.Allowed)
+        {
+            return output.WithErrors(allowed.Errors);
+        }
+
+        // AF-02.
+        var validation = await validator.ValidateAsync(command, cancellationToken);
+
+        if (!validation.IsValid)
+        {
+            return output.WithErrors(validation.Errors.Select(failure => failure.ErrorMessage));
+        }
+
+        var name = Integration.Normalize(command.Name!);
+
+        if (await integrations.Query().AnyAsync(x => x.Seller.PublicId == command.SellerId &&
+                                                     x.NormalizedName == name && x.DeletedAt == null,
+                cancellationToken))
+        {
+            return output.WithError(IntegrationMessages.NameTaken);
+        }
+
+        var integration = Integration.Create(allowed.Member!.Seller, command.Name!, command.ActingIdentityId,
+            clock.GetUtcNow());
+        var created = await integrations.CreateAsync(integration, cancellationToken);
+
+        if (!created.Success)
+        {
+            // Another request took the name between the check and here.
+            return created.Errors.Contains(RelationalErrors.UniqueViolationMessage)
+                ? output.WithError(IntegrationMessages.NameTaken)
+                : output.WithErrors(created.Errors);
+        }
+
+        return output.WithData(new IntegrationCommandOutput { Integration = IntegrationView.From(integration) })
+            .WithMessage(IntegrationMessages.Created);
+    }
+}
+
+/// <summary>UC-13 step 6: the integration's keys are revoked with it, and it is gone from then on (FR-IN-08).</summary>
+public class DeleteIntegrationCommandHandler(
+    SellerAccess access,
+    IAsyncRepository<Integration, long> integrations,
+    TimeProvider clock) : ICommandHandlerAsync<DeleteIntegrationCommand, IntegrationCommandOutput>
+{
+    public async Task<DataOutput<IntegrationCommandOutput?>> HandleAsync(DeleteIntegrationCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<IntegrationCommandOutput?>.New;
+
+        var allowed = await access.CheckAsync(command.SellerId, command.ActingIdentityId,
+            SellerPermission.ManageIntegrations, cancellationToken);
+
+        if (!allowed.Allowed)
+        {
+            return output.WithErrors(allowed.Errors);
+        }
+
+        var integration = await integrations.FindAsync(command.SellerId, command.IntegrationId, cancellationToken);
+
+        if (integration is null)
+        {
+            return output.WithError(IntegrationMessages.NotFound);
+        }
+
+        integration.Delete(command.ActingIdentityId, clock.GetUtcNow());
+        var saved = await integrations.UpdateAsync(integration, cancellationToken);
+
+        return saved.Success
+            ? output.WithData(new IntegrationCommandOutput { Integration = IntegrationView.From(integration) })
+                .WithMessage(IntegrationMessages.Deleted)
+            : output.WithErrors(saved.Errors);
+    }
+}
+
+/// <summary>UC-13 step 3: a new key, shown in full in this answer only, beside the others (FR-IN-02 to FR-IN-04).</summary>
+public class CreateApiKeyCommandHandler(
+    SellerAccess access,
+    IAsyncRepository<Integration, long> integrations,
+    TimeProvider clock) : ICommandHandlerAsync<CreateApiKeyCommand, ApiKeyCommandOutput>
+{
+    public async Task<DataOutput<ApiKeyCommandOutput?>> HandleAsync(CreateApiKeyCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<ApiKeyCommandOutput?>.New;
+
+        var allowed = await access.CheckAsync(command.SellerId, command.ActingIdentityId,
+            SellerPermission.ManageIntegrations, cancellationToken);
+
+        if (!allowed.Allowed)
+        {
+            return output.WithErrors(allowed.Errors);
+        }
+
+        var integration = await integrations.FindAsync(command.SellerId, command.IntegrationId, cancellationToken);
+
+        if (integration is null)
+        {
+            return output.WithError(IntegrationMessages.NotFound);
+        }
+
+        var (key, secret) = integration.IssueKey(command.ActingIdentityId, clock.GetUtcNow());
+        var saved = await integrations.UpdateAsync(integration, cancellationToken);
+
+        return saved.Success
+            ? output.WithData(new ApiKeyCommandOutput { Key = ApiKeyView.From(key), Secret = secret })
+                .WithMessage(IntegrationMessages.KeyCreated)
+            : output.WithErrors(saved.Errors);
+    }
+}
+
+/// <summary>UC-13 step 4: refused from the next request on (FR-IN-05); revoked again, nothing changes (AF-06).</summary>
+public class RevokeApiKeyCommandHandler(
+    SellerAccess access,
+    IAsyncRepository<Integration, long> integrations,
+    TimeProvider clock) : ICommandHandlerAsync<RevokeApiKeyCommand, ApiKeyCommandOutput>
+{
+    public async Task<DataOutput<ApiKeyCommandOutput?>> HandleAsync(RevokeApiKeyCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<ApiKeyCommandOutput?>.New;
+
+        var allowed = await access.CheckAsync(command.SellerId, command.ActingIdentityId,
+            SellerPermission.ManageIntegrations, cancellationToken);
+
+        if (!allowed.Allowed)
+        {
+            return output.WithErrors(allowed.Errors);
+        }
+
+        var integration = await integrations.FindAsync(command.SellerId, command.IntegrationId, cancellationToken);
+
+        if (integration is null)
+        {
+            return output.WithError(IntegrationMessages.NotFound);
+        }
+
+        var key = integration.ApiKeys.FirstOrDefault(x => x.PublicId == command.KeyId);
+
+        if (key is null)
+        {
+            return output.WithError(IntegrationMessages.KeyNotFound);
+        }
+
+        if (integration.RevokeKey(key, command.ActingIdentityId, clock.GetUtcNow()))
+        {
+            var saved = await integrations.UpdateAsync(integration, cancellationToken);
+
+            if (!saved.Success)
+            {
+                return output.WithErrors(saved.Errors);
+            }
+        }
+
+        return output.WithData(new ApiKeyCommandOutput { Key = ApiKeyView.From(key) })
+            .WithMessage(IntegrationMessages.KeyRevoked);
+    }
+}

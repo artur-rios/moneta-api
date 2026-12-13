@@ -1,0 +1,59 @@
+using System.Text.Json.Serialization;
+using ArturRios.Mediator.Command;
+
+namespace ArturRios.Moneta.Command.Input;
+
+/// <summary><c>POST /api/sellers/{sellerId}/integrations</c> (UC-13 step 2).</summary>
+public class CreateIntegrationCommand : BaseCommand
+{
+    /// <summary>At most 100 characters; unique among the seller's integrations, ignoring case.</summary>
+    public string? Name { get; set; }
+
+    [JsonIgnore]
+    public Guid SellerId { get; set; }
+
+    [JsonIgnore]
+    public Guid ActingIdentityId { get; set; }
+}
+
+/// <summary><c>DELETE /api/sellers/{sellerId}/integrations/{id}</c> (UC-13 step 6).</summary>
+public class DeleteIntegrationCommand : BaseCommand
+{
+    [JsonIgnore]
+    public Guid SellerId { get; set; }
+
+    [JsonIgnore]
+    public Guid IntegrationId { get; set; }
+
+    [JsonIgnore]
+    public Guid ActingIdentityId { get; set; }
+}
+
+/// <summary><c>POST /api/sellers/{sellerId}/integrations/{id}/api-keys</c> (UC-13 step 3).</summary>
+public class CreateApiKeyCommand : BaseCommand
+{
+    [JsonIgnore]
+    public Guid SellerId { get; set; }
+
+    [JsonIgnore]
+    public Guid IntegrationId { get; set; }
+
+    [JsonIgnore]
+    public Guid ActingIdentityId { get; set; }
+}
+
+/// <summary><c>DELETE /api/sellers/{sellerId}/integrations/{id}/api-keys/{keyId}</c> (UC-13 step 4).</summary>
+public class RevokeApiKeyCommand : BaseCommand
+{
+    [JsonIgnore]
+    public Guid SellerId { get; set; }
+
+    [JsonIgnore]
+    public Guid IntegrationId { get; set; }
+
+    [JsonIgnore]
+    public Guid KeyId { get; set; }
+
+    [JsonIgnore]
+    public Guid ActingIdentityId { get; set; }
+}

@@ -47,3 +47,9 @@ public class CouponsQueryOutput : QueryOutput
 {
     public IReadOnlyList<ArturRios.Moneta.Shared.Catalogue.CouponView> Coupons { get; init; } = [];
 }
+
+/// <summary>A seller's integrations not deleted, oldest first, each with its active keys (FR-IN-06).</summary>
+public class IntegrationsQueryOutput : QueryOutput
+{
+    public IReadOnlyList<ArturRios.Moneta.Shared.Apps.IntegrationView> Integrations { get; init; } = [];
+}

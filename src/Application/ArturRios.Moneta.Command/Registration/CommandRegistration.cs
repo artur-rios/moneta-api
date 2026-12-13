@@ -99,6 +99,17 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<ArchiveCouponCommand, CouponCommandOutput>,
             ArchiveCouponCommandHandler>();
 
+        // UC-13.
+        services.AddScoped<IValidator<CreateIntegrationCommand>, CreateIntegrationCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<CreateIntegrationCommand, IntegrationCommandOutput>,
+            CreateIntegrationCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<DeleteIntegrationCommand, IntegrationCommandOutput>,
+            DeleteIntegrationCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<CreateApiKeyCommand, ApiKeyCommandOutput>,
+            CreateApiKeyCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<RevokeApiKeyCommand, ApiKeyCommandOutput>,
+            RevokeApiKeyCommandHandler>();
+
         // UC-09.
         services.AddScoped<ICommandHandlerAsync<ChangePaymentOrdersCommand, PaymentOrdersCommandOutput>,
             ChangePaymentOrdersCommandHandler>();

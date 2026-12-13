@@ -39,6 +39,10 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
 
     public DbSet<Coupon> Coupons => Set<Coupon>();
 
+    public DbSet<Integration> Integrations => Set<Integration>();
+
+    public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.UseSnakeCaseNamingConvention();
 
@@ -58,5 +62,7 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
         modelBuilder.Entity<Product>().Configure();
         modelBuilder.Entity<Price>().Configure();
         modelBuilder.Entity<Coupon>().Configure();
+        modelBuilder.Entity<Integration>().Configure();
+        modelBuilder.Entity<ApiKey>().Configure();
     }
 }
