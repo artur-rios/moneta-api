@@ -75,3 +75,44 @@ public class PaymentCompaniesController(QueryMediator queryMediator) : Controlle
             new ListPaymentCompaniesQuery(), HttpContext.RequestAborted))
         .ToActionResult(statusMap: PaymentAccountMessageMap.StatusCodes);
 }
+
+/// <summary>
+///     A seller's payment orders (UC-09): for each method and currency, the order in which checkouts use its payment
+///     accounts and fall back along them. Read by any member; changed by its Owners.
+/// </summary>
+[Route("api/sellers/{sellerId:guid}/payment-orders")]
+[RoleRequirement((int)CallerKind.Member, (int)CallerKind.PlatformAdmin)]
+public class PaymentOrdersController(CommandMediator commandMediator, QueryMediator queryMediator) : Controller
+{
+    private Guid Caller => HttpContext.GetUser<MonetaCaller>()!.Id;
+
+    /// <summary>Each order the release keeps (cards in BRL and in USD), its active accounts first to last.</summary>
+    [HttpGet]
+    [ProducesResponseType<DataOutput<PaymentOrdersQueryOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<PaymentOrdersQueryOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<PaymentOrdersQueryOutput>>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DataOutput<PaymentOrdersQueryOutput?>>> List(Guid sellerId) =>
+        (await queryMediator.ExecuteQueryAsync<ListPaymentOrdersQuery, PaymentOrdersQueryOutput>(
+            new ListPaymentOrdersQuery { SellerId = sellerId, IdentityId = Caller }, HttpContext.RequestAborted))
+        .ToActionResult(statusMap: PaymentOrderMessageMap.StatusCodes);
+
+    /// <summary>
+    ///     Sets the orders given; those not given stay as they are. Owners of an active seller. Each order must list
+    ///     every active account that serves its method and currency, once: 400 naming each account that is unknown,
+    ///     removed, repeated, unable to serve it or left out, and when an account was connected or removed meanwhile.
+    /// </summary>
+    [HttpPut]
+    [ProducesResponseType<DataOutput<PaymentOrdersCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<PaymentOrdersCommandOutput>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<PaymentOrdersCommandOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<PaymentOrdersCommandOutput>>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DataOutput<PaymentOrdersCommandOutput?>>> Change(Guid sellerId,
+        [FromBody] ChangePaymentOrdersCommand command)
+    {
+        command.SellerId = sellerId;
+        command.ActingIdentityId = Caller;
+
+        return (await commandMediator.ExecuteCommandAsync<ChangePaymentOrdersCommand, PaymentOrdersCommandOutput>(
+            command)).ToActionResult(statusMap: PaymentOrderMessageMap.StatusCodes);
+    }
+}

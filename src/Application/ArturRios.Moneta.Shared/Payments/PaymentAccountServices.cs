@@ -1,4 +1,5 @@
 using ArturRios.Moneta.Domain.Entities;
+using ArturRios.Moneta.Domain.Enums;
 
 namespace ArturRios.Moneta.Shared.Payments;
 
@@ -48,4 +49,28 @@ public interface IPaymentNotificationAddresses
 {
     /// <summary><c>/webhooks/{company}/{paymentAccountPublicId}</c> under the API's public address (FR-PA-06).</summary>
     Uri For(PaymentAccount account);
+}
+
+/// <summary>An order an Owner sets (UC-09): its accounts, first to last.</summary>
+public sealed record PaymentOrderChange(PaymentMethodKind Method, string Currency, IReadOnlyList<Guid> Accounts);
+
+/// <summary>How saving the payment orders ended.</summary>
+public enum PaymentOrderReplacement
+{
+    Saved,
+
+    /// <summary>An account was connected or removed meanwhile, so an order no longer lists exactly those serving it.</summary>
+    Stale
+}
+
+/// <summary>Saves a seller's payment orders (UC-09 step 3, FR-PA-09).</summary>
+public interface IPaymentOrders
+{
+    /// <summary>
+    ///     Replaces each of <paramref name="orders" /> that changed, recording each in the change history, unless the
+    ///     accounts that serve one are no longer those it lists (<see cref="PaymentOrderReplacement.Stale" />, and nothing
+    ///     is saved).
+    /// </summary>
+    Task<PaymentOrderReplacement> ReplaceAsync(Seller seller, IReadOnlyList<PaymentOrderChange> orders, Guid actor,
+        DateTimeOffset now, CancellationToken cancellationToken);
 }

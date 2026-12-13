@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ArturRios.Data.Relational.Core.Entities;
 using ArturRios.Moneta.Domain.Enums;
 
@@ -43,4 +44,95 @@ public static class PaymentOrders
                 .Select(entry => entry.Position).DefaultIfEmpty(0).Max() + 1
         })
     ];
+
+    /// <summary>
+    ///     What is wrong with an Owner's order of <paramref name="requested" /> accounts for a method and currency
+    ///     (UC-09 AF-02, AF-03), given the seller's <paramref name="active" /> accounts: an account named twice, one that
+    ///     is unknown or removed, one that cannot serve the order, and, after those, each that serves it but is left out.
+    /// </summary>
+    public static List<PaymentOrderProblem> Check(PaymentMethodKind method, string currency,
+        IReadOnlyList<Guid> requested, IReadOnlyCollection<PaymentAccount> active)
+    {
+        var problems = new List<PaymentOrderProblem>();
+        var seen = new HashSet<Guid>();
+
+        foreach (var id in requested)
+        {
+            var account = active.FirstOrDefault(x => x.PublicId == id);
+
+            if (!seen.Add(id))
+            {
+                problems.Add(new PaymentOrderProblem(PaymentOrderProblemKind.Repeated, id, account?.Company));
+            }
+            else if (account is null)
+            {
+                problems.Add(new PaymentOrderProblem(PaymentOrderProblemKind.Unknown, id, null));
+            }
+            else if (!account.Serves.Contains((method, currency)))
+            {
+                problems.Add(new PaymentOrderProblem(PaymentOrderProblemKind.CannotServe, id, account.Company));
+            }
+        }
+
+        problems.AddRange(active.Where(account => account.Serves.Contains((method, currency)) &&
+                                                  !seen.Contains(account.PublicId))
+            .Select(account =>
+                new PaymentOrderProblem(PaymentOrderProblemKind.LeftOut, account.PublicId, account.Company)));
+
+        return problems;
+    }
+
+    /// <summary>The entries of an order of <paramref name="accounts" />, in that order, from position 1 (FR-PA-09).</summary>
+    public static List<PaymentOrderEntry> Place(long sellerId, PaymentMethodKind method, string currency,
+        IReadOnlyList<PaymentAccount> accounts) =>
+    [
+        .. accounts.Select((account, index) => new PaymentOrderEntry
+        {
+            SellerId = sellerId,
+            Method = method,
+            Currency = currency,
+            PaymentAccount = account,
+            PaymentAccountId = account.Id,
+            Position = index + 1
+        })
+    ];
+
+    /// <summary>
+    ///     The change-history entry of an order an Owner changed (FR-RP-04): the accounts before and after, by identifier
+    ///     and company; null when the order is the same.
+    /// </summary>
+    public static ChangeEntry? Record(Seller seller, PaymentMethodKind method, string currency,
+        IReadOnlyList<PaymentAccount> before, IReadOnlyList<PaymentAccount> after, Guid actor, DateTimeOffset now) =>
+        before.Select(x => x.PublicId).SequenceEqual(after.Select(x => x.PublicId))
+            ? null
+            : new ChangeEntry
+            {
+                SellerId = seller.Id,
+                Actor = actor,
+                RecordKind = ChangeRecordKind.PaymentAccount,
+                RecordId = seller.PublicId,
+                Before = OrderJson(method, currency, before),
+                After = OrderJson(method, currency, after),
+                At = now
+            };
+
+    private static string OrderJson(PaymentMethodKind method, string currency,
+        IReadOnlyList<PaymentAccount> accounts) => JsonSerializer.Serialize(new
+        {
+            method = method.ToString(),
+            currency,
+            accounts = accounts.Select(account => new { id = account.PublicId, company = account.Company })
+        });
 }
+
+/// <summary>What <see cref="PaymentOrders.Check" /> finds wrong with an account in an order.</summary>
+public enum PaymentOrderProblemKind
+{
+    Repeated,
+    Unknown,
+    CannotServe,
+    LeftOut
+}
+
+/// <summary>An account <see cref="PaymentOrders.Check" /> finds wrong in an order; its company when it is known.</summary>
+public sealed record PaymentOrderProblem(PaymentOrderProblemKind Kind, Guid AccountId, string? Company);

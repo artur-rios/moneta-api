@@ -37,6 +37,7 @@ public class InfrastructureRegistrationTests
         using var scope = provider.CreateScope();
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<SecretRotation>());
         Assert.Contains(scope.ServiceProvider.GetServices<IStoredSecretSet>(), set => set is PaymentAccountSecrets);
+        Assert.IsType<PaymentOrderReplacements>(scope.ServiceProvider.GetRequiredService<IPaymentOrders>());
     }
 
     [UnitFact]

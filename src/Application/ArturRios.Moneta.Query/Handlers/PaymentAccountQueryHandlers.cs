@@ -73,3 +73,33 @@ public class ListPaymentCompaniesQueryHandler(IPaymentGatewayCatalog catalog)
             ]
         }).WithMessage(PaymentAccountMessages.CompaniesRetrieved));
 }
+
+/// <summary>
+///     Any member reads the seller's payment orders (UC-09 step 1, AF-01): each order the release keeps, its active
+///     accounts first to last.
+/// </summary>
+public class ListPaymentOrdersQueryHandler(SellerAccess access, IAsyncReadOnlyRepository<PaymentOrderEntry, long> entries)
+    : IQueryHandlerAsync<ListPaymentOrdersQuery, PaymentOrdersQueryOutput>
+{
+    public async Task<DataOutput<PaymentOrdersQueryOutput?>> HandleAsync(ListPaymentOrdersQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<PaymentOrdersQueryOutput?>.New;
+
+        var allowed = await access.CheckAsync(query.SellerId, query.IdentityId, SellerPermission.Read,
+            cancellationToken);
+
+        if (!allowed.Allowed)
+        {
+            return output.WithErrors(allowed.Errors);
+        }
+
+        var found = await entries.Query()
+            .Include(x => x.PaymentAccount)
+            .Where(x => x.PaymentAccount.Seller.PublicId == query.SellerId)
+            .ToListAsync(cancellationToken);
+
+        return output.WithData(new PaymentOrdersQueryOutput { Orders = PaymentOrderView.From(found) })
+            .WithMessage(PaymentOrderMessages.Retrieved);
+    }
+}

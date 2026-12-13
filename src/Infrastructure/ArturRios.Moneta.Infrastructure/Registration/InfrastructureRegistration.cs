@@ -109,6 +109,7 @@ public static class InfrastructureRegistration
             new PaymentCredentialModes(provider.GetRequiredService<IHostEnvironment>().IsProduction()));
         services.AddSingleton<IPaymentNotificationAddresses>(new PaymentNotificationAddresses(settings.PublicAddresses));
         services.AddScoped<IPaymentAccountConnections, PaymentAccountConnections>();
+        services.AddScoped<IPaymentOrders, PaymentOrderReplacements>();
         services.AddScoped<IStoredSecretSet, PaymentAccountSecrets>();
 
         return services;
