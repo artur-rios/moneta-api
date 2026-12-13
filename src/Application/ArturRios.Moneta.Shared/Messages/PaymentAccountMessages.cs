@@ -9,6 +9,11 @@ public static class PaymentAccountMessages
     public const string Retrieved = "Payment accounts retrieved.";
     public const string CompaniesRetrieved = "Payment companies retrieved.";
     public const string Connected = "Payment account connected.";
+    public const string CredentialsReplaced = "Payment account credentials replaced.";
+    public const string Removed = "Payment account removed.";
+
+    /// <summary>UC-10 AF-02: no active account with this identifier in the seller; a removed one included.</summary>
+    public const string AccountNotFound = "This payment account does not exist in this seller.";
 
     public const string CompanyRequired = "Company is required.";
     public const string CompanyUnknown = "Moneta cannot connect accounts at this company.";
@@ -46,6 +51,9 @@ public static class PaymentAccountMessageMap
             [PaymentAccountMessages.Retrieved] = HttpStatusCodes.Ok,
             [PaymentAccountMessages.CompaniesRetrieved] = HttpStatusCodes.Ok,
             [PaymentAccountMessages.Connected] = HttpStatusCodes.Created,
+            [PaymentAccountMessages.CredentialsReplaced] = HttpStatusCodes.Ok,
+            [PaymentAccountMessages.Removed] = HttpStatusCodes.Ok,
+            [PaymentAccountMessages.AccountNotFound] = HttpStatusCodes.NotFound,
             [PaymentAccountMessages.CompanyRequired] = HttpStatusCodes.BadRequest,
             [PaymentAccountMessages.CompanyUnknown] = HttpStatusCodes.BadRequest,
             [PaymentAccountMessages.CompanyTaken] = HttpStatusCodes.Conflict,

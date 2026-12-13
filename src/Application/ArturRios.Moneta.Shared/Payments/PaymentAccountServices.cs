@@ -21,6 +21,15 @@ public interface IPaymentAccountConnections
 {
     /// <summary>Saves <paramref name="account" /> and its change-history entry, last in every order it serves.</summary>
     Task<PaymentAccountConnection> ConnectAsync(PaymentAccount account, CancellationToken cancellationToken);
+
+    /// <summary>
+    ///     Applies <paramref name="change" /> to the seller's active account <paramref name="accountId" />, under the
+    ///     seller's lock, and saves it with its orders following (UC-10): out of every order once removed, otherwise out
+    ///     of those it no longer serves and last in those it newly serves. False, with nothing saved, when there is no
+    ///     such active account, such as one removed meanwhile.
+    /// </summary>
+    Task<bool> ChangeAsync(Seller seller, Guid accountId, Action<PaymentAccount> change,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>Whether credentials are a sandbox's or live ones, where the company's credentials show which (UC-08 AF-06).</summary>

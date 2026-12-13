@@ -40,10 +40,10 @@ public class PaymentAccount : Entity<long>
     /// <summary>Per credential field, what may be shown: a secret's last four characters, a public field in full.</summary>
     public Dictionary<string, string> CredentialHints { get; private set; } = [];
 
-    public List<PaymentMethodKind> Methods { get; init; } = [];
+    public List<PaymentMethodKind> Methods { get; private set; } = [];
 
     /// <summary>ISO 4217 codes, upper case, BRL first.</summary>
-    public List<string> Currencies { get; init; } = [];
+    public List<string> Currencies { get; private set; } = [];
 
     public PaymentAccountState State { get; set; } = PaymentAccountState.Active;
 
@@ -91,6 +91,51 @@ public class PaymentAccount : Entity<long>
     }
 
     /// <summary>
+    ///     Replaces the credentials with new ones the company accepted (UC-10, FR-PA-10), and what they serve, recorded
+    ///     in the change history as replaced, never by value (FR-RP-04).
+    /// </summary>
+    public void ReplaceCredentials(string protectedCredentials, int keyVersion, IReadOnlyDictionary<string, string> hints,
+        IEnumerable<PaymentMethodKind> methods, IEnumerable<string> currencies, Guid actor, DateTimeOffset now)
+    {
+        var before = HistoryJson();
+
+        Credentials = protectedCredentials;
+        KeyVersion = keyVersion;
+        CredentialHints = new Dictionary<string, string>(hints);
+        Methods = [.. methods.Distinct().Order()];
+        Currencies = [.. currencies.Select(code => code.ToUpperInvariant()).Distinct().Order(StringComparer.Ordinal)];
+
+        Seller.Changes.Add(new ChangeEntry
+        {
+            Seller = Seller,
+            Actor = actor,
+            RecordKind = ChangeRecordKind.PaymentAccount,
+            RecordId = PublicId,
+            Before = before,
+            After = HistoryJson(credentialsReplaced: true),
+            At = now
+        });
+    }
+
+    /// <summary>
+    ///     Removes the account (UC-10, FR-PA-11): it is kept, removed, so the payments made through it keep it
+    ///     (FR-PA-13), and recorded in the change history with what it was.
+    /// </summary>
+    public void Remove(Guid actor, DateTimeOffset now)
+    {
+        Seller.Changes.Add(new ChangeEntry
+        {
+            Seller = Seller,
+            Actor = actor,
+            RecordKind = ChangeRecordKind.PaymentAccount,
+            RecordId = PublicId,
+            Before = HistoryJson(),
+            At = now
+        });
+        State = PaymentAccountState.Removed;
+    }
+
+    /// <summary>
     ///     Stores the same credentials encrypted again, such as under a new master key (IR-08); nothing else changes and
     ///     nothing is recorded, since no member changed anything.
     /// </summary>
@@ -106,11 +151,20 @@ public class PaymentAccount : Entity<long>
         !secret ? value : value.Length >= ShortestHintedSecret ? value[^HintLength..] : string.Empty;
 
     /// <summary>The record kept in the change history: what the account is and serves, without its credentials.</summary>
-    public string HistoryJson() => JsonSerializer.Serialize(new
-    {
-        company = Company,
-        state = State.ToString(),
-        methods = Methods.Select(method => method.ToString()),
-        currencies = Currencies
-    }, s_json);
+    public string HistoryJson(bool credentialsReplaced = false) => credentialsReplaced
+        ? JsonSerializer.Serialize(new
+        {
+            company = Company,
+            state = State.ToString(),
+            methods = Methods.Select(method => method.ToString()),
+            currencies = Currencies,
+            credentials = "replaced"
+        }, s_json)
+        : JsonSerializer.Serialize(new
+        {
+            company = Company,
+            state = State.ToString(),
+            methods = Methods.Select(method => method.ToString()),
+            currencies = Currencies
+        }, s_json);
 }

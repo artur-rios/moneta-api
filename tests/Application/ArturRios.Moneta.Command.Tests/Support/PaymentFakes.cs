@@ -1,6 +1,7 @@
 using ArturRios.Billing.Gateway;
 using ArturRios.Billing.Testing;
 using ArturRios.Moneta.Domain.Entities;
+using ArturRios.Moneta.Domain.Enums;
 using ArturRios.Moneta.Shared.Payments;
 using ArturRios.Moneta.Shared.Secrets;
 
@@ -79,6 +80,24 @@ public sealed class TestConnections : IPaymentAccountConnections
             [.. Entries.Where(entry => entry.PaymentAccount.SellerId == account.SellerId)]));
 
         return Task.FromResult(PaymentAccountConnection.Connected);
+    }
+
+    /// <summary>When set, the account is gone by the time it is changed, as if removed meanwhile.</summary>
+    public bool Vanished { get; set; }
+
+    public Task<bool> ChangeAsync(Seller seller, Guid accountId, Action<PaymentAccount> change,
+        CancellationToken cancellationToken)
+    {
+        var account = Accounts.SingleOrDefault(x => x.PublicId == accountId && x.State == PaymentAccountState.Active);
+
+        if (Vanished || account is null)
+        {
+            return Task.FromResult(false);
+        }
+
+        change(account);
+
+        return Task.FromResult(true);
     }
 }
 

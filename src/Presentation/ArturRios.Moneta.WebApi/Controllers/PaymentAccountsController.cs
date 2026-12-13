@@ -60,6 +60,48 @@ public class PaymentAccountsController(CommandMediator commandMediator, QueryMed
         return (await commandMediator.ExecuteCommandAsync<ConnectPaymentAccountCommand, PaymentAccountCommandOutput>(
             command)).ToActionResult(statusMap: PaymentAccountMessageMap.StatusCodes);
     }
+
+    /// <summary>
+    ///     Replaces the account's credentials, its webhook secret included, after the company accepts the new ones.
+    ///     Owners of an active seller. 400 naming each missing credential; 404 when the seller has no such active
+    ///     account; 422 when the company rejects them, or they are live outside production or a sandbox's in production;
+    ///     503 when the company cannot be reached. The old credentials stay unless it answers 200.
+    /// </summary>
+    [HttpPut("{accountId:guid}/credentials")]
+    [ProducesResponseType<DataOutput<PaymentAccountCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<PaymentAccountCommandOutput>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<PaymentAccountCommandOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<PaymentAccountCommandOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<PaymentAccountCommandOutput>>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<DataOutput<PaymentAccountCommandOutput>>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<DataOutput<PaymentAccountCommandOutput?>>> ReplaceCredentials(Guid sellerId,
+        Guid accountId, [FromBody] ReplacePaymentCredentialsCommand command)
+    {
+        command.SellerId = sellerId;
+        command.AccountId = accountId;
+        command.ActingIdentityId = Caller;
+
+        return (await commandMediator
+                .ExecuteCommandAsync<ReplacePaymentCredentialsCommand, PaymentAccountCommandOutput>(command))
+            .ToActionResult(statusMap: PaymentAccountMessageMap.StatusCodes);
+    }
+
+    /// <summary>
+    ///     Removes the account: it leaves every payment order and the list, and is kept, removed, for the payments made
+    ///     through it. Owners of an active seller; 404 when the seller has no such active account.
+    /// </summary>
+    [HttpDelete("{accountId:guid}")]
+    [ProducesResponseType<DataOutput<PaymentAccountCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<PaymentAccountCommandOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<PaymentAccountCommandOutput>>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DataOutput<PaymentAccountCommandOutput?>>> Remove(Guid sellerId, Guid accountId) =>
+        (await commandMediator.ExecuteCommandAsync<RemovePaymentAccountCommand, PaymentAccountCommandOutput>(
+            new RemovePaymentAccountCommand
+            {
+                SellerId = sellerId,
+                AccountId = accountId,
+                ActingIdentityId = Caller
+            })).ToActionResult(statusMap: PaymentAccountMessageMap.StatusCodes);
 }
 
 /// <summary>The companies Moneta can connect accounts at, and the credentials each asks for (UC-08 step 2).</summary>

@@ -82,6 +82,36 @@ public static class PaymentOrders
         return problems;
     }
 
+    /// <summary>
+    ///     How <paramref name="account" />'s place in the orders follows what it serves now, such as after its
+    ///     credentials were replaced (UC-10): its entries in orders it no longer serves are stale, and it goes last in
+    ///     each order it serves without being in it (FR-PA-08). <paramref name="existing" /> holds the seller's entries.
+    /// </summary>
+    public static (List<PaymentOrderEntry> Stale, List<PaymentOrderEntry> Added) Follow(PaymentAccount account,
+        IReadOnlyCollection<PaymentOrderEntry> existing)
+    {
+        var served = account.Serves;
+        var own = existing.Where(entry => entry.PaymentAccount.PublicId == account.PublicId).ToList();
+        List<PaymentOrderEntry> stale = [.. own.Where(entry => !served.Contains((entry.Method, entry.Currency)))];
+        List<PaymentOrderEntry> added =
+        [
+            .. served.Where(pair => own.All(entry => (entry.Method, entry.Currency) != pair))
+                .Select(pair => new PaymentOrderEntry
+                {
+                    SellerId = account.SellerId,
+                    Method = pair.Method,
+                    Currency = pair.Currency,
+                    PaymentAccount = account,
+                    PaymentAccountId = account.Id,
+                    Position = existing.Except(stale)
+                        .Where(entry => entry.Method == pair.Method && entry.Currency == pair.Currency)
+                        .Select(entry => entry.Position).DefaultIfEmpty(0).Max() + 1
+                })
+        ];
+
+        return (stale, added);
+    }
+
     /// <summary>The entries of an order of <paramref name="accounts" />, in that order, from position 1 (FR-PA-09).</summary>
     public static List<PaymentOrderEntry> Place(long sellerId, PaymentMethodKind method, string currency,
         IReadOnlyList<PaymentAccount> accounts) =>

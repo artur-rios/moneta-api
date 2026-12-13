@@ -78,6 +78,13 @@ All notable changes to this project are documented here. The format follows
   given must list every active account that serves it, once: an unknown, removed, repeated or unsuitable account, one
   left out, or an account connected or removed meanwhile is a `400` that names it. Each order that changed is kept in
   the change history with its accounts before and after.
+- Replacing and removing a payment account (UC-10, moneta-docs#11), for Owners of an active seller:
+  `PUT /api/sellers/{sellerId}/payment-accounts/{id}/credentials` takes new credentials, webhook secret included, and
+  checks them as a connection does; the old ones stay unless the company accepts the new ones (`422`, or `503` when
+  it cannot be reached). What the account serves follows the new credentials, and its orders with it.
+  `DELETE /api/sellers/{sellerId}/payment-accounts/{id}` takes the account out of the list and every payment order; it
+  is kept, removed, for the payments made through it, and its company can be connected again. Either answers `404`
+  for an account the seller does not have active. Both are recorded in the change history, never by value.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 
