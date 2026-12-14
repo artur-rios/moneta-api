@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -297,8 +298,38 @@ public class CustomerAreaSessionTests(FunctionalFixture fixture) : FunctionalTes
     private static Task<HttpResponseMessage> RequestAsync(WebApiHost<Program> server, Guid sellerId, string email) =>
         SendAsync(server, $"/api/customer-area/{sellerId}/links", null, new { email });
 
-    private (string To, string Subject, string Link) Emailed()
+    /// <summary>Waits for Hermes to have been handed <paramref name="count" /> emails, which happens after the answer.</summary>
+    private async Task HermesReceivedAsync(int count)
     {
+        for (var attempt = 0; attempt < 500 && Fixture.Hermes.Bodies.Count < count; attempt++)
+        {
+            await Task.Delay(10, Token);
+        }
+
+        Assert.Equal(count, Fixture.Hermes.Bodies.Count);
+    }
+
+    private async Task<OutgoingEmailState> EmailStateAsync(WebApiHost<Program> server, string to)
+    {
+        var state = OutgoingEmailState.Pending;
+
+        for (var attempt = 0; attempt < 500 && state == OutgoingEmailState.Pending; attempt++)
+        {
+            state = (await QueryDatabaseAsync(server, context => context.OutgoingEmails.AsNoTracking()
+                .Where(x => x.To == to).ToListAsync(Token))).Single().State;
+
+            if (state == OutgoingEmailState.Pending)
+            {
+                await Task.Delay(10, Token);
+            }
+        }
+
+        return state;
+    }
+
+    private async Task<(string To, string Subject, string Link)> EmailedAsync()
+    {
+        await HermesReceivedAsync(1);
         var sent = JsonDocument.Parse(Assert.Single(Fixture.Hermes.Bodies)).RootElement;
         var body = sent.GetProperty("body").GetString()!;
         var link = body.Split('\n').Select(x => x.Trim()).Single(x => x.StartsWith("https://"));
@@ -315,7 +346,7 @@ public class CustomerAreaSessionTests(FunctionalFixture fixture) : FunctionalTes
 
         // When (steps 1 to 4)
         var asked = await RequestAsync(server, shop.Seller.PublicId, shop.Customer.Email!.ToUpperInvariant());
-        var emailed = Emailed();
+        var emailed = await EmailedAsync();
         var opened = await OpenAsync(server, new Uri(emailed.Link).Segments[^1]);
 
         // Then
@@ -323,9 +354,7 @@ public class CustomerAreaSessionTests(FunctionalFixture fixture) : FunctionalTes
         Assert.Equal((shop.Customer.Email, $"{shop.Seller.Name}: seu link de acesso"), (emailed.To, emailed.Subject));
         Assert.StartsWith("https://moneta.functional.test/customer-area/link/", emailed.Link);
         Assert.EndsWith($"?seller={shop.Seller.PublicId}", emailed.Link);
-        var queued = await QueryDatabaseAsync(server, context => context.OutgoingEmails.AsNoTracking()
-            .Where(x => x.To == shop.Customer.Email).ToListAsync(Token));
-        Assert.Equal(OutgoingEmailState.Sent, Assert.Single(queued).State);
+        Assert.Equal(OutgoingEmailState.Sent, await EmailStateAsync(server, shop.Customer.Email!));
 
         Assert.Equal(HttpStatusCode.Created, opened.StatusCode);
         var session = await DataAsync(opened);
@@ -350,6 +379,7 @@ public class CustomerAreaSessionTests(FunctionalFixture fixture) : FunctionalTes
         var other = await ShopAsync(server);
 
         var known = await RequestAsync(server, shop.Seller.PublicId, shop.Customer.Email!);
+        await HermesReceivedAsync(1);
         Fixture.Hermes.Reset();
         var unknown = await RequestAsync(server, shop.Seller.PublicId, $"nobody.{Guid.NewGuid():N}@example.com");
         var otherSellers = await RequestAsync(server, shop.Seller.PublicId, other.Customer.Email!);
@@ -396,6 +426,28 @@ public class CustomerAreaSessionTests(FunctionalFixture fixture) : FunctionalTes
 
         Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
         Assert.Equal("300", refused.Headers.GetValues("Retry-After").Single());
-        Assert.Equal(5, Fixture.Hermes.Bodies.Count);
+        await HermesReceivedAsync(5);
+    }
+
+    [FunctionalFact]
+    public async Task GivenASlowHermes_WhenACustomerAsksForALink_ThenTheAnswerDoesNotWaitForItAndTheLinkIsStillSent()
+    {
+        // AF-01: a customer's answer comes as soon as a stranger's, however long Hermes takes.
+        var server = StartServer();
+        var shop = await ShopAsync(server);
+        Fixture.Hermes.Answer("POST /api/emails", _ =>
+        {
+            Thread.Sleep(TimeSpan.FromSeconds(3));
+
+            return new FakeAnswer(200);
+        });
+
+        var watch = Stopwatch.StartNew();
+        var asked = await RequestAsync(server, shop.Seller.PublicId, shop.Customer.Email!);
+        watch.Stop();
+
+        Assert.Equal(HttpStatusCode.Accepted, asked.StatusCode);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"The answer took {watch.Elapsed}.");
+        Assert.Equal(OutgoingEmailState.Sent, await EmailStateAsync(server, shop.Customer.Email!));
     }
 }

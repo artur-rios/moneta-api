@@ -247,3 +247,7 @@ All notable changes to this project are documented here. The format follows
 
 - Without `MONETA_TRUSTED_PROXIES`, `X-Forwarded-For` was believed from any caller, who could choose the address it
   was rate limited under; it is now ignored.
+- Asking for a customer area sign-in link answered more slowly for a customer's email than for an unknown one, since it
+  waited for Hermes to take the email, so the time of the answer told whether an email was a customer's (UC-38 AF-01).
+  The email is now saved and handed to Hermes in the background after the answer, by the new hosted
+  `BackgroundEmailSender`; the sending job still sends what it does not reach.

@@ -92,6 +92,9 @@ public static class InfrastructureRegistration
 
         // The emails Moneta sends: queued with what they report, tried at once, and again by the job (FR-EM-01).
         services.AddScoped<IEmailOutbox, EmailOutbox>();
+        services.AddSingleton<BackgroundEmailSender>();
+        services.AddSingleton<IEmailDispatcher>(provider => provider.GetRequiredService<BackgroundEmailSender>());
+        services.AddHostedService(provider => provider.GetRequiredService<BackgroundEmailSender>());
         services.AddSingleton<IUiLinks>(new UiLinks(settings.PublicAddresses));
         services.AddScoped<IScheduledJob, SendQueuedEmailsJob>();
 

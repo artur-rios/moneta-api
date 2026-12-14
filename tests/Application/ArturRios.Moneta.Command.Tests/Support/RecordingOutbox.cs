@@ -24,3 +24,11 @@ public sealed class RecordingOutbox : IEmailOutbox
         return Task.CompletedTask;
     }
 }
+
+/// <summary>Records the emails handed to the background sender.</summary>
+public sealed class RecordingDispatcher : IEmailDispatcher
+{
+    public List<OutgoingEmail> Dispatched { get; } = [];
+
+    public void Dispatch(OutgoingEmail email) => Dispatched.Add(email);
+}
