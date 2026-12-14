@@ -91,6 +91,19 @@ public static class InfrastructureRegistration
         // UC-13: the App API's keys.
         services.AddScoped<IApiKeyResolver, ApiKeyResolver>();
 
+        // Events to apps (UC-15): recorded with their change, delivered by the job, signed, to public addresses only.
+        services.AddScoped<IEventRecorder, EventRecorder>();
+        services.AddHttpClient<WebhookSender>(client => client.Timeout = settings.OutboundHttp.Timeout)
+            .ConfigurePrimaryHttpMessageHandler(() =>
+            {
+                var handler = OutboundHttp.CreateHandler(settings.OutboundHttp);
+                handler.ConnectCallback = PublicAddresses.ConnectAsync;
+
+                return handler;
+            })
+            .RemoveAllLoggers();
+        services.AddScoped<IScheduledJob, DeliverWebhooksJob>();
+
         services.AddSingleton(settings.RateLimits);
         services.AddSingleton<ITargetRateLimiter, TargetRateLimiter>();
 

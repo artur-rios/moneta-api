@@ -40,3 +40,48 @@ public class ListIntegrationsQueryHandler(SellerAccess access, IAsyncReadOnlyRep
             .WithMessage(IntegrationMessages.Retrieved);
     }
 }
+
+/// <summary>
+///     UC-15 step 6: any member reads an integration's latest deliveries, newest first, with each one's attempts and
+///     last outcome (FR-EV-10).
+/// </summary>
+public class ListDeliveriesQueryHandler(
+    SellerAccess access,
+    IAsyncReadOnlyRepository<Integration, long> integrations,
+    IAsyncReadOnlyRepository<WebhookDelivery, long> deliveries)
+    : IQueryHandlerAsync<ListDeliveriesQuery, DeliveriesQueryOutput>
+{
+    /// <summary>The most deliveries one answer lists.</summary>
+    public const int Limit = 100;
+
+    public async Task<DataOutput<DeliveriesQueryOutput?>> HandleAsync(ListDeliveriesQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<DeliveriesQueryOutput?>.New;
+
+        var allowed = await access.CheckAsync(query.SellerId, query.IdentityId, SellerPermission.Read,
+            cancellationToken);
+
+        if (!allowed.Allowed)
+        {
+            return output.WithErrors(allowed.Errors);
+        }
+
+        // AF-06.
+        if (!await integrations.Query().AnyAsync(x => x.PublicId == query.IntegrationId &&
+                                                      x.Seller.PublicId == query.SellerId && x.DeletedAt == null,
+                cancellationToken))
+        {
+            return output.WithError(IntegrationMessages.NotFound);
+        }
+
+        var found = await deliveries.Query().Include(x => x.Event)
+            .Where(x => x.Integration.PublicId == query.IntegrationId)
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .Take(Limit)
+            .ToListAsync(cancellationToken);
+
+        return output.WithData(new DeliveriesQueryOutput { Deliveries = [.. found.Select(WebhookDeliveryView.From)] })
+            .WithMessage(DeliveryMessages.Retrieved);
+    }
+}

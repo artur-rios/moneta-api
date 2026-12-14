@@ -45,6 +45,10 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
 
     public DbSet<WebhookEndpoint> WebhookEndpoints => Set<WebhookEndpoint>();
 
+    public DbSet<Event> Events => Set<Event>();
+
+    public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.UseSnakeCaseNamingConvention();
 
@@ -67,5 +71,7 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
         modelBuilder.Entity<Integration>().Configure();
         modelBuilder.Entity<ApiKey>().Configure();
         modelBuilder.Entity<WebhookEndpoint>().Configure();
+        modelBuilder.Entity<Event>().Configure();
+        modelBuilder.Entity<WebhookDelivery>().Configure();
     }
 }

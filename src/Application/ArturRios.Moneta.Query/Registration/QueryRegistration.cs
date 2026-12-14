@@ -56,6 +56,8 @@ public static class QueryRegistration
         // UC-13.
         services.AddScoped<IQueryHandlerAsync<ListIntegrationsQuery, IntegrationsQueryOutput>,
             ListIntegrationsQueryHandler>();
+        services.AddScoped<IQueryHandlerAsync<ListDeliveriesQuery, DeliveriesQueryOutput>,
+            ListDeliveriesQueryHandler>();
 
         return services;
     }

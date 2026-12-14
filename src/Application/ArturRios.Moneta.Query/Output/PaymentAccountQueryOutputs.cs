@@ -53,3 +53,8 @@ public class IntegrationsQueryOutput : QueryOutput
 {
     public IReadOnlyList<ArturRios.Moneta.Shared.Apps.IntegrationView> Integrations { get; init; } = [];
 }
+
+public class DeliveriesQueryOutput : QueryOutput
+{
+    public IReadOnlyList<ArturRios.Moneta.Shared.Apps.WebhookDeliveryView> Deliveries { get; init; } = [];
+}

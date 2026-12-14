@@ -4,6 +4,7 @@ using ArturRios.Mediator.Command.Interfaces;
 using ArturRios.Moneta.Command.Input;
 using ArturRios.Moneta.Command.Output;
 using ArturRios.Moneta.Domain.Entities;
+using ArturRios.Moneta.Domain.Enums;
 using ArturRios.Moneta.Shared.Apps;
 using ArturRios.Moneta.Shared.Messages;
 using ArturRios.Moneta.Shared.Secrets;
@@ -355,5 +356,72 @@ public class RemoveWebhookEndpointCommandHandler(
         }
 
         return output.WithData(new WebhookEndpointCommandOutput()).WithMessage(WebhookEndpointMessages.Removed);
+    }
+}
+
+/// <summary>
+///     UC-15 step 6: an Owner or Admin sends an event to an integration again (FR-EV-11), which the scheduler delivers
+///     with the event's identifier (FR-EV-08). One already waiting is not queued twice.
+/// </summary>
+public class ResendEventCommandHandler(
+    SellerAccess access,
+    IAsyncRepository<Integration, long> integrations,
+    IAsyncReadOnlyRepository<Event, long> events,
+    IAsyncRepository<WebhookDelivery, long> deliveries,
+    TimeProvider clock) : ICommandHandlerAsync<ResendEventCommand, DeliveryCommandOutput>
+{
+    public async Task<DataOutput<DeliveryCommandOutput?>> HandleAsync(ResendEventCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<DeliveryCommandOutput?>.New;
+
+        // AF-05.
+        var allowed = await access.CheckAsync(command.SellerId, command.ActingIdentityId,
+            SellerPermission.ManageIntegrations, cancellationToken);
+
+        if (!allowed.Allowed)
+        {
+            return output.WithErrors(allowed.Errors);
+        }
+
+        // AF-06.
+        var integration = await integrations.FindAsync(command.SellerId, command.IntegrationId, cancellationToken);
+
+        if (integration is null)
+        {
+            return output.WithError(IntegrationMessages.NotFound);
+        }
+
+        var recorded = await events.Query().FirstOrDefaultAsync(x => x.PublicId == command.EventId &&
+                                                                     x.Seller.PublicId == command.SellerId,
+            cancellationToken);
+
+        if (recorded is null)
+        {
+            return output.WithError(DeliveryMessages.EventNotFound);
+        }
+
+        if (integration.Endpoint is null)
+        {
+            return output.WithError(WebhookEndpointMessages.NotSet);
+        }
+
+        var waiting = await deliveries.Query().Include(x => x.Event).FirstOrDefaultAsync(x =>
+            x.Event.PublicId == recorded.PublicId && x.Integration.PublicId == integration.PublicId &&
+            x.State == WebhookDeliveryState.Pending, cancellationToken);
+
+        if (waiting is not null)
+        {
+            return output.WithData(new DeliveryCommandOutput { Delivery = WebhookDeliveryView.From(waiting) })
+                .WithMessage(DeliveryMessages.Queued);
+        }
+
+        var delivery = WebhookDelivery.Queue(recorded, integration, clock.GetUtcNow());
+        var created = await deliveries.CreateAsync(delivery, cancellationToken);
+
+        return created.Success
+            ? output.WithData(new DeliveryCommandOutput { Delivery = WebhookDeliveryView.From(delivery) })
+                .WithMessage(DeliveryMessages.Queued)
+            : output.WithErrors(created.Errors);
     }
 }
