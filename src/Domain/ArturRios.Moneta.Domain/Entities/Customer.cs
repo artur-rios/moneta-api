@@ -53,6 +53,17 @@ public class Customer : Entity<long>
 
     public static string Normalize(string email) => email.Trim().ToLowerInvariant();
 
+    /// <summary>
+    ///     UC-39 step 3 (FR-CA-06): the customer corrects their name, billing country and tax number; a Brazilian number
+    ///     is kept without punctuation, and a blank one is cleared. Their subscriptions keep their currency (AF-04).
+    /// </summary>
+    public void ChangeDetails(string name, string billingCountry, string? taxNumber)
+    {
+        Name = name.Trim();
+        BillingCountry = billingCountry.Trim().ToUpperInvariant();
+        TaxNumber = string.IsNullOrWhiteSpace(taxNumber) ? null : TaxNumbers.Normalize(taxNumber, BillingCountry);
+    }
+
     public static Customer Create(Seller seller, string email, string name, string billingCountry, string? reference,
         DateTimeOffset now, string? taxNumber = null) => new()
         {

@@ -29,4 +29,19 @@ public class CustomerTests
     [UnitFact]
     public void GivenTwoSpellings_WhenNormalized_ThenTheyMatch() =>
         Assert.Equal(Customer.Normalize("ADA@example.com"), Customer.Normalize(" ada@EXAMPLE.com"));
+
+    [UnitFact]
+    public void GivenACustomer_WhenTheyChangeTheirDetails_ThenTheyAreKeptTrimmedAndTheTaxNumberWithoutPunctuation()
+    {
+        // UC-39 step 3 (FR-CA-06)
+        var customer = Customer.Create(Seller.Create("Shop", "BR", s_now), "ada@example.com", "Ada", "US", null, s_now);
+
+        customer.ChangeDetails(" Ada Lovelace ", "br", "529.982.247-25");
+
+        Assert.Equal(("Ada Lovelace", "BR", "52998224725"), (customer.Name, customer.BillingCountry, customer.TaxNumber));
+
+        customer.ChangeDetails("Ada", "US", "  ");
+
+        Assert.Equal(("Ada", "US", (string?)null), (customer.Name, customer.BillingCountry, customer.TaxNumber));
+    }
 }
