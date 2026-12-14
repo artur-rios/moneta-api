@@ -2,6 +2,7 @@ using ArturRios.Billing.Stripe.Gateway;
 using ArturRios.Jwt;
 using ArturRios.Moneta.Infrastructure.Apps;
 using ArturRios.Moneta.Infrastructure.Configuration;
+using ArturRios.Moneta.Infrastructure.Data;
 using ArturRios.Moneta.Infrastructure.Email;
 using ArturRios.Moneta.Infrastructure.Health;
 using ArturRios.Moneta.Infrastructure.Heimdall;
@@ -13,6 +14,7 @@ using ArturRios.Moneta.Infrastructure.Scheduling;
 using ArturRios.Moneta.Infrastructure.Secrets;
 using ArturRios.Moneta.Infrastructure.Sellers;
 using ArturRios.Moneta.Shared.Apps;
+using ArturRios.Moneta.Shared.Data;
 using ArturRios.Moneta.Shared.Email;
 using ArturRios.Moneta.Shared.Health;
 using ArturRios.Moneta.Shared.Identity;
@@ -107,6 +109,10 @@ public static class InfrastructureRegistration
         // UC-19 (FR-CK-02).
         services.AddScoped<IIdempotencyStore, IdempotencyStore>();
         services.AddScoped<IScheduledJob, PurgeIdempotencyRecordsJob>();
+
+        // UC-20.
+        services.AddScoped<ITransactions, Transactions>();
+        services.AddScoped<IPaymentGateways, PaymentGateways>();
 
         services.AddSingleton(settings.RateLimits);
         services.AddSingleton<ITargetRateLimiter, TargetRateLimiter>();

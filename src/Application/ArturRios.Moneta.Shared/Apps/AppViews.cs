@@ -70,6 +70,65 @@ public sealed record AppCheckoutView(
     /// <param name="url">Its page (FR-CK-05).</param>
     public static AppCheckoutView From(Checkout checkout, Uri url) => new(checkout.PublicId, url, checkout.State,
         checkout.Price.PublicId, checkout.Quantity, checkout.Coupon?.Code, checkout.Customer?.PublicId,
-        checkout.Email, checkout.Reference, checkout.MetadataEntries, checkout.Currency, null, checkout.SuccessUrl,
-        checkout.CancelUrl, checkout.ExpiresAt, null, null);
+        checkout.Email, checkout.Reference, checkout.MetadataEntries, checkout.Currency, checkout.Total,
+        checkout.SuccessUrl, checkout.CancelUrl, checkout.ExpiresAt, checkout.Subscription?.PublicId,
+        checkout.Bill?.PublicId);
+}
+
+/// <summary>The App API's Subscription (§5.11).</summary>
+public sealed record AppSubscriptionView(
+    Guid Id,
+    Guid CustomerId,
+    Guid PriceId,
+    int Quantity,
+    string? CouponCode,
+    string Currency,
+    SubscriptionState State,
+    bool GivesAccess,
+    DateTimeOffset CurrentPeriodStart,
+    DateTimeOffset CurrentPeriodEnd,
+    DateTimeOffset? TrialEnd,
+    bool CancelAtPeriodEnd,
+    DateTimeOffset? CanceledAt,
+    DateTimeOffset? SuspendedAt,
+    Guid? ScheduledPriceId,
+    int? ScheduledQuantity,
+    IReadOnlyDictionary<string, string> Metadata)
+{
+    private static readonly System.Text.Json.JsonSerializerOptions s_json = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    /// <param name="subscription">With its customer, price and coupon loaded.</param>
+    /// <param name="scheduledPrice">The price scheduled for the next renewal, if any.</param>
+    public static AppSubscriptionView From(Subscription subscription, Price? scheduledPrice = null) => new(
+        subscription.PublicId, subscription.Customer.PublicId, subscription.Price.PublicId, subscription.Quantity,
+        subscription.Coupon?.Code, subscription.Currency, subscription.State, subscription.GivesAccess,
+        subscription.CurrentPeriodStart, subscription.CurrentPeriodEnd, subscription.TrialEnd,
+        subscription.CancelAtPeriodEnd, subscription.CanceledAt, subscription.SuspendedAt, scheduledPrice?.PublicId,
+        subscription.ScheduledQuantity,
+        System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(subscription.Metadata, s_json) ?? []);
+}
+
+/// <summary>A bill's line in the App API (§5.11).</summary>
+public sealed record AppBillLine(string Description, int Quantity, long Amount);
+
+/// <summary>The App API's Bill (§5.11).</summary>
+public sealed record AppBillView(
+    Guid Id,
+    Guid CustomerId,
+    Guid? SubscriptionId,
+    BillReason Reason,
+    string Currency,
+    long Total,
+    DateTimeOffset DueAt,
+    BillState State,
+    DateTimeOffset? PaidAt,
+    DateTimeOffset? PeriodStart,
+    DateTimeOffset? PeriodEnd,
+    IReadOnlyList<AppBillLine> Lines)
+{
+    /// <param name="bill">With its customer, subscription and lines loaded.</param>
+    public static AppBillView From(Bill bill) => new(bill.PublicId, bill.Customer.PublicId,
+        bill.Subscription?.PublicId, bill.Reason, bill.Currency, bill.Total, bill.DueAt, bill.State, bill.PaidAt,
+        bill.PeriodStart, bill.PeriodEnd, [.. bill.Lines.Select(line => new AppBillLine(line.Description,
+            line.Quantity, line.Amount))]);
 }

@@ -4,6 +4,7 @@ using ArturRios.Moneta.Domain.Entities;
 using ArturRios.Moneta.Query.Input;
 using ArturRios.Moneta.Query.Output;
 using ArturRios.Moneta.Shared.Apps;
+using ArturRios.Moneta.Shared.Checkouts;
 using ArturRios.Moneta.Shared.Messages;
 using ArturRios.Output;
 using Microsoft.EntityFrameworkCore;
@@ -50,5 +51,25 @@ public class ListAppProductsQueryHandler(
             Products = [.. found.Select(product => AppProductView.From(product, priced[product.PublicId]))]
         })
             .WithMessage(CheckoutMessages.ProductsRetrieved);
+    }
+}
+
+/// <summary>
+///     UC-20 step 1 (FR-CK-06, FR-AU-13): anyone holding a checkout's address reads its page; an Open or Failed checkout
+///     past its expiry reads as Expired (AF-02).
+/// </summary>
+public class GetCheckoutPageQueryHandler(CheckoutPages pages)
+    : IQueryHandlerAsync<GetCheckoutPageQuery, CheckoutPageQueryOutput>
+{
+    public async Task<DataOutput<CheckoutPageQueryOutput?>> HandleAsync(GetCheckoutPageQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<CheckoutPageQueryOutput?>.New;
+        var checkout = await pages.FindAsync(query.CheckoutId, cancellationToken);
+
+        return checkout is null
+            ? output.WithError(CheckoutPageMessages.NotFound)
+            : output.WithData(new CheckoutPageQueryOutput { Checkout = await pages.ViewAsync(checkout, cancellationToken) })
+                .WithMessage(CheckoutPageMessages.Retrieved);
     }
 }

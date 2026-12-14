@@ -1,3 +1,4 @@
+using ArturRios.Moneta.Domain;
 using ArturRios.Moneta.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -17,6 +18,7 @@ internal static class CheckoutDbMap
         customer.Property(x => x.Name).HasMaxLength(Customer.NameMaxLength);
         customer.Property(x => x.BillingCountry).IsRequired().HasMaxLength(2).IsFixedLength();
         customer.Property(x => x.Reference).HasMaxLength(Customer.ReferenceMaxLength);
+        customer.Property(x => x.TaxNumber).HasMaxLength(TaxNumbers.MaxLength);
         customer.Property(x => x.TrialProducts).IsRequired();
         customer.Property(x => x.CreatedAt).IsRequired();
         customer.HasOne(x => x.Seller).WithMany().HasForeignKey(x => x.SellerId).OnDelete(DeleteBehavior.Restrict);
@@ -44,6 +46,17 @@ internal static class CheckoutDbMap
         checkout.Property(x => x.ExpiresAt).IsRequired();
         checkout.Property(x => x.CreatedAt).IsRequired();
         checkout.Ignore(x => x.MetadataEntries);
+        checkout.Ignore(x => x.Totals);
+        checkout.Property(x => x.CustomerName).HasMaxLength(Customer.NameMaxLength);
+        checkout.Property(x => x.BillingCountry).HasMaxLength(2).IsFixedLength();
+        checkout.Property(x => x.TaxNumber).HasMaxLength(TaxNumbers.MaxLength);
+        checkout.Property(x => x.ConfirmationId).HasMaxLength(255);
+        checkout.Property(x => x.FailureCode).HasMaxLength(100);
+        checkout.HasOne(x => x.PaymentAccount).WithMany().HasForeignKey(x => x.PaymentAccountId)
+            .OnDelete(DeleteBehavior.Restrict);
+        checkout.HasOne(x => x.Subscription).WithMany().HasForeignKey(x => x.SubscriptionId)
+            .OnDelete(DeleteBehavior.Restrict);
+        checkout.HasOne(x => x.Bill).WithMany().HasForeignKey(x => x.BillId).OnDelete(DeleteBehavior.Restrict);
         checkout.HasOne(x => x.Seller).WithMany().HasForeignKey(x => x.SellerId).OnDelete(DeleteBehavior.Restrict);
         checkout.HasOne(x => x.Integration).WithMany().HasForeignKey(x => x.IntegrationId)
             .OnDelete(DeleteBehavior.Restrict);

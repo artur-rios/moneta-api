@@ -1,0 +1,118 @@
+using ArturRios.Moneta.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace ArturRios.Moneta.Data.EntityMaps;
+
+internal static class BillingDbMap
+{
+    public static void Configure(this EntityTypeBuilder<PaymentMethod> method)
+    {
+        method.ToTable("payment_method");
+        method.HasKey(x => x.Id);
+        method.Property(x => x.PublicId).IsRequired();
+        method.HasIndex(x => x.PublicId).IsUnique();
+        method.Property(x => x.Kind).IsRequired().HasConversion<string>().HasMaxLength(16);
+        method.Property(x => x.Token).IsRequired().HasMaxLength(255);
+        method.Property(x => x.CompanyCustomerToken).IsRequired().HasMaxLength(255);
+        method.Property(x => x.CardIssuerCountry).HasMaxLength(2).IsFixedLength();
+        method.Property(x => x.CardBrand).HasMaxLength(32);
+        method.Property(x => x.CardLast4).HasMaxLength(4).IsFixedLength();
+        method.Property(x => x.CardExpiry).HasMaxLength(7).IsFixedLength();
+        method.Property(x => x.State).IsRequired().HasConversion<string>().HasMaxLength(16);
+        method.Property(x => x.CreatedAt).IsRequired();
+        method.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        method.HasOne(x => x.PaymentAccount).WithMany().HasForeignKey(x => x.PaymentAccountId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+
+    public static void Configure(this EntityTypeBuilder<Subscription> subscription)
+    {
+        subscription.ToTable("subscription");
+        subscription.HasKey(x => x.Id);
+        subscription.Property(x => x.PublicId).IsRequired();
+        subscription.HasIndex(x => x.PublicId).IsUnique();
+        subscription.Property(x => x.Quantity).IsRequired();
+        subscription.Property(x => x.Currency).IsRequired().HasMaxLength(3).IsFixedLength();
+        subscription.Property(x => x.State).IsRequired().HasConversion<string>().HasMaxLength(16);
+        subscription.Property(x => x.AnchorDay).IsRequired();
+        subscription.Property(x => x.CurrentPeriodStart).IsRequired();
+        subscription.Property(x => x.CurrentPeriodEnd).IsRequired();
+        subscription.Property(x => x.CancelAtPeriodEnd).IsRequired();
+        subscription.Property(x => x.PaysByPixEachPeriod).IsRequired();
+        subscription.Property(x => x.Metadata).IsRequired().HasColumnType("jsonb");
+        subscription.Property(x => x.CreatedAt).IsRequired();
+        subscription.Ignore(x => x.GivesAccess);
+        subscription.HasOne(x => x.Seller).WithMany().HasForeignKey(x => x.SellerId).OnDelete(DeleteBehavior.Restrict);
+        subscription.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId)
+            .OnDelete(DeleteBehavior.Restrict);
+        subscription.HasOne(x => x.Price).WithMany().HasForeignKey(x => x.PriceId).OnDelete(DeleteBehavior.Restrict);
+        subscription.HasOne(x => x.Coupon).WithMany().HasForeignKey(x => x.CouponId).OnDelete(DeleteBehavior.Restrict);
+        subscription.HasOne(x => x.DefaultMethod).WithMany().HasForeignKey(x => x.DefaultMethodId)
+            .OnDelete(DeleteBehavior.Restrict);
+        subscription.HasOne(x => x.BackupMethod).WithMany().HasForeignKey(x => x.BackupMethodId)
+            .OnDelete(DeleteBehavior.Restrict);
+        subscription.HasOne<Price>().WithMany().HasForeignKey(x => x.ScheduledPriceId)
+            .OnDelete(DeleteBehavior.Restrict);
+        subscription.HasOne(x => x.Integration).WithMany().HasForeignKey(x => x.IntegrationId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // The renewal pass (FR-SB-03): the periods ending.
+        subscription.HasIndex(x => new { x.State, x.CurrentPeriodEnd });
+    }
+
+    public static void Configure(this EntityTypeBuilder<Bill> bill)
+    {
+        bill.ToTable("bill");
+        bill.HasKey(x => x.Id);
+        bill.Property(x => x.PublicId).IsRequired();
+        bill.HasIndex(x => x.PublicId).IsUnique();
+        bill.Property(x => x.Reason).IsRequired().HasConversion<string>().HasMaxLength(16);
+        bill.Property(x => x.Currency).IsRequired().HasMaxLength(3).IsFixedLength();
+        bill.Property(x => x.Total).IsRequired();
+        bill.Property(x => x.DueAt).IsRequired();
+        bill.Property(x => x.State).IsRequired().HasConversion<string>().HasMaxLength(16);
+        bill.HasOne(x => x.Seller).WithMany().HasForeignKey(x => x.SellerId).OnDelete(DeleteBehavior.Restrict);
+        bill.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        bill.HasOne(x => x.Subscription).WithMany().HasForeignKey(x => x.SubscriptionId)
+            .OnDelete(DeleteBehavior.Restrict);
+        bill.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.BillId).OnDelete(DeleteBehavior.Cascade);
+        bill.ToTable(table => table.HasCheckConstraint("ck_bill_total_not_negative", "total >= 0"));
+    }
+
+    public static void Configure(this EntityTypeBuilder<BillLine> line)
+    {
+        line.ToTable("bill_line");
+        line.HasKey(x => x.Id);
+        line.Property(x => x.Description).IsRequired().HasMaxLength(300);
+        line.Property(x => x.Quantity).IsRequired();
+        line.Property(x => x.Amount).IsRequired();
+    }
+
+    public static void Configure(this EntityTypeBuilder<Payment> payment)
+    {
+        payment.ToTable("payment");
+        payment.HasKey(x => x.Id);
+        payment.Property(x => x.PublicId).IsRequired();
+        payment.HasIndex(x => x.PublicId).IsUnique();
+        payment.Property(x => x.Method).IsRequired().HasConversion<string>().HasMaxLength(16);
+        payment.Property(x => x.CompanyReference).HasMaxLength(255);
+        payment.Property(x => x.IdempotencyKey).IsRequired();
+        payment.HasIndex(x => x.IdempotencyKey).IsUnique();
+        payment.Property(x => x.Amount).IsRequired();
+        payment.Property(x => x.State).IsRequired().HasConversion<string>().HasMaxLength(16);
+        payment.Property(x => x.FailureKind).HasConversion<string>().HasMaxLength(16);
+        payment.Property(x => x.FailureReason).HasMaxLength(500);
+        payment.Property(x => x.Attempt).IsRequired();
+        payment.Property(x => x.CreatedAt).IsRequired();
+        payment.HasOne(x => x.Bill).WithMany().HasForeignKey(x => x.BillId).OnDelete(DeleteBehavior.Restrict);
+        payment.HasOne(x => x.PaymentAccount).WithMany().HasForeignKey(x => x.PaymentAccountId)
+            .OnDelete(DeleteBehavior.Restrict);
+        payment.HasOne(x => x.PaymentMethod).WithMany().HasForeignKey(x => x.PaymentMethodId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // FR-GW-13 and the company's notifications: one payment per company reference in an account.
+        payment.HasIndex(x => new { x.PaymentAccountId, x.CompanyReference }).IsUnique()
+            .HasFilter("company_reference IS NOT NULL");
+    }
+}

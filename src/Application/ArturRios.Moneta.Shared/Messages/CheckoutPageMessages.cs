@@ -1,0 +1,98 @@
+namespace ArturRios.Moneta.Shared.Messages;
+
+/// <summary>The checkout page (UC-20).</summary>
+public static class CheckoutPageMessages
+{
+    /// <summary>AF-01.</summary>
+    public const string NotFound = "This checkout does not exist.";
+
+    public const string Retrieved = "Checkout retrieved.";
+    public const string DetailsSaved = "Details saved.";
+    public const string CouponApplied = "Coupon applied.";
+    public const string CouponRemoved = "Coupon removed.";
+    public const string CardEntryReady = "Card entry ready.";
+
+    /// <summary>Step 10.</summary>
+    public const string Paid = "Payment confirmed.";
+
+    /// <summary>The company has the payment pending, or its outcome is being settled (FR-GW-16).</summary>
+    public const string Processing = "Your payment is being confirmed.";
+
+    /// <summary>Step 8 (FR-CK-12).</summary>
+    public const string NeedsCustomer = "Your bank asks you to confirm the payment.";
+
+    /// <summary>AF-08 (FR-CK-13).</summary>
+    public const string Declined = "The card was declined. Try another card.";
+
+    /// <summary>AF-15 (FR-CK-32, BR-55).</summary>
+    public const string CardCurrencyMismatch =
+        "A card issued in Brazil pays in BRL only: choose Brazil as your billing country.";
+
+    /// <summary>AF-07.</summary>
+    public const string CardUnavailable = "Card payment is unavailable right now. Try again later.";
+
+    /// <summary>AF-02, and a payment already under way.</summary>
+    public const string NotPayable = "This checkout can no longer be paid.";
+
+    public const string DetailsMissing = "Give your details before paying.";
+
+    /// <summary>AF-03 (FR-CK-08).</summary>
+    public const string NoAmountInCurrency = "This product cannot be bought from your country.";
+
+    /// <summary>AF-05 (FR-CK-09).</summary>
+    public const string CardNotOffered = "Card payment is not offered for this currency.";
+
+    /// <summary>A one-off product a coupon makes free is had without a card.</summary>
+    public const string NoCardNeeded = "Nothing is due: no card is needed.";
+
+    public const string CardEntryMissing = "Load the card fields before paying.";
+
+    /// <summary>AF-13 (FR-PL-12).</summary>
+    public const string SellerCannotTakePayments = "This seller cannot take payments now.";
+
+    /// <summary>AF-11 (FR-CP-08).</summary>
+    public const string CouponCodesNotAllowed = "This checkout does not take coupon codes.";
+
+    /// <summary>AF-04.</summary>
+    public const string NameInvalid = "Your name is required, at most 200 characters.";
+
+    public const string CountryInvalid = "Choose a known billing country.";
+    public const string TaxNumberRequired = "Your CPF or CNPJ is required.";
+    public const string TaxNumberInvalid = "This CPF or CNPJ is not valid.";
+    public const string EntryTokenRequired = "The card is missing.";
+    public const string CouponCodeRequired = "Type a coupon code.";
+}
+
+public static class CheckoutPageMessageMap
+{
+    public static readonly IReadOnlyDictionary<string, int> StatusCodes = new Dictionary<string, int>
+    {
+        [CheckoutPageMessages.NotFound] = 404,
+        [CheckoutPageMessages.Processing] = 202,
+        [CheckoutPageMessages.NeedsCustomer] = 202,
+        [CheckoutPageMessages.Declined] = 402,
+        [CheckoutPageMessages.CardCurrencyMismatch] = 402,
+        [CheckoutPageMessages.CardUnavailable] = 503,
+        [CheckoutPageMessages.NotPayable] = 409,
+        [CheckoutPageMessages.DetailsMissing] = 409,
+        [CheckoutPageMessages.NoAmountInCurrency] = 409,
+        [CheckoutPageMessages.CardNotOffered] = 409,
+        [CheckoutPageMessages.CardEntryMissing] = 409,
+        [CheckoutPageMessages.NoCardNeeded] = 409,
+        [CheckoutPageMessages.SellerCannotTakePayments] = 403,
+        [CheckoutPageMessages.CouponCodesNotAllowed] = 403,
+        [CheckoutPageMessages.NameInvalid] = 400,
+        [CheckoutPageMessages.CountryInvalid] = 400,
+        [CheckoutPageMessages.TaxNumberRequired] = 400,
+        [CheckoutPageMessages.TaxNumberInvalid] = 400,
+        [CheckoutPageMessages.EntryTokenRequired] = 400,
+        [CheckoutPageMessages.CouponCodeRequired] = 400,
+        [CheckoutMessages.EmailInvalid] = 400,
+        [CheckoutMessages.CouponUnknown] = 400,
+        [CheckoutMessages.CouponArchived] = 400,
+        [CheckoutMessages.CouponExpired] = 400,
+        [CheckoutMessages.CouponUsedUp] = 400,
+        [CheckoutMessages.CouponNotForProduct] = 400,
+        [CheckoutMessages.CouponCurrency] = 400
+    };
+}
