@@ -5,6 +5,7 @@ using ArturRios.Moneta.Command.Input;
 using ArturRios.Moneta.Command.Output;
 using ArturRios.Moneta.Command.Validation;
 using ArturRios.Moneta.Shared.Apps;
+using ArturRios.Moneta.Shared.Checkouts;
 using ArturRios.Moneta.Shared.Sellers;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
@@ -129,6 +130,23 @@ public static class CommandRegistration
         services.AddScoped<IValidator<OpenCheckoutCommand>, OpenCheckoutCommandValidator>();
         services.AddScoped<ICommandHandlerAsync<OpenCheckoutCommand, CheckoutCommandOutput>,
             OpenCheckoutCommandHandler>();
+
+        // UC-20.
+        services.AddScoped<CheckoutPages>();
+        services.AddScoped<CheckoutPayments>();
+        services.AddScoped<IValidator<SetCheckoutCustomerCommand>, SetCheckoutCustomerCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<SetCheckoutCustomerCommand, CheckoutPageCommandOutput>,
+            SetCheckoutCustomerCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<ApplyCheckoutCouponCommand, CheckoutPageCommandOutput>,
+            ApplyCheckoutCouponCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<RemoveCheckoutCouponCommand, CheckoutPageCommandOutput>,
+            RemoveCheckoutCouponCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<PrepareCardEntryCommand, CheckoutPageCommandOutput>,
+            PrepareCardEntryCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<PayCheckoutCommand, CheckoutPageCommandOutput>,
+            PayCheckoutCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<RefreshCheckoutCommand, CheckoutPageCommandOutput>,
+            RefreshCheckoutCommandHandler>();
 
         // UC-09.
         services.AddScoped<ICommandHandlerAsync<ChangePaymentOrdersCommand, PaymentOrdersCommandOutput>,

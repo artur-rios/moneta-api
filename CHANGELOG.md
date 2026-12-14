@@ -130,6 +130,18 @@ All notable changes to this project are documented here. The format follows
   (at most 20 entries), an expiry within 24 hours and `https` return addresses, answering `201` with the checkout and
   the address of its page. An `Idempotency-Key` header makes a repeat within 24 hours return the first checkout, and a
   different request under it get `422`. A suspended seller's apps get `403`. Opening a checkout freezes its price.
+- The checkout page's API (UC-20, moneta-docs#21), under `/api/checkouts/{id}` without signing in: anyone with a
+  checkout's address reads it, gives the customer's email, name, billing country and, in Brazil, CPF or CNPJ (required
+  when the seller issues invoices), which set the currency (BRL in Brazil, USD elsewhere) and the total, and types or
+  removes a coupon when the seller allows it. `POST card-entry` returns the card fields of the first active card
+  account in the seller's order for the currency, and `POST payments` pays with the card they gave: `200` when paid,
+  `202` while the bank asks the customer to confirm (then `POST refresh` reads it back) or the company has not settled,
+  `402` for a declined card or a Brazilian card on a USD checkout, which may be tried again until the checkout expires,
+  and `503` when the company did not act. A paid plan starts its subscription, in its trial when the customer has not
+  had one for that product (the card saved without a charge), with the card as its default method; a one-off product's
+  bill is paid. The coupon counts a use, and the apps get `checkout.paid` with `subscription.created` or `bill.paid`,
+  or `checkout.failed`. Two payments of one checkout at once take one. New tables: `subscription`, `bill`,
+  `bill_line`, `payment` and `payment_method`.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 

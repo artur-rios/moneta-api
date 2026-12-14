@@ -55,6 +55,14 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
 
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
+    public DbSet<PaymentMethod> PaymentMethods => Set<PaymentMethod>();
+
+    public DbSet<Subscription> Subscriptions => Set<Subscription>();
+
+    public DbSet<Bill> Bills => Set<Bill>();
+
+    public DbSet<Payment> Payments => Set<Payment>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.UseSnakeCaseNamingConvention();
 
@@ -82,5 +90,10 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
         modelBuilder.Entity<Customer>().Configure();
         modelBuilder.Entity<Checkout>().Configure();
         modelBuilder.Entity<IdempotencyRecord>().Configure();
+        modelBuilder.Entity<PaymentMethod>().Configure();
+        modelBuilder.Entity<Subscription>().Configure();
+        modelBuilder.Entity<Bill>().Configure();
+        modelBuilder.Entity<BillLine>().Configure();
+        modelBuilder.Entity<Payment>().Configure();
     }
 }

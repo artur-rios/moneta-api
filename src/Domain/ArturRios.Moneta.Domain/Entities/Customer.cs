@@ -40,11 +40,23 @@ public class Customer : Entity<long>
 
     public DateTimeOffset? DeletedAt { get; private set; }
 
+    public bool HadTrialOf(long productId) => TrialProducts.Contains(productId);
+
+    /// <summary>FR-CK-25: a customer has one trial per product.</summary>
+    public void RecordTrial(long productId)
+    {
+        if (!TrialProducts.Contains(productId))
+        {
+            TrialProducts.Add(productId);
+        }
+    }
+
     public static string Normalize(string email) => email.Trim().ToLowerInvariant();
 
     public static Customer Create(Seller seller, string email, string name, string billingCountry, string? reference,
-        DateTimeOffset now) => new()
+        DateTimeOffset now, string? taxNumber = null) => new()
         {
+            TaxNumber = taxNumber,
             Seller = seller,
             Email = email.Trim(),
             NormalizedEmail = Normalize(email),
