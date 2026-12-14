@@ -247,6 +247,41 @@ public class Checkout : VersionedEntity<long>
         AttemptKey = null;
     }
 
+    /// <summary>
+    ///     UC-25: Open or Failed, or a payment waiting on the customer's bank step or the company's confirmation. A
+    ///     payment whose outcome the company left unknown is settled first (UC-20 AF-16), and the checkout ends after.
+    /// </summary>
+    private bool Unpaid => State is CheckoutState.Open or CheckoutState.Failed ||
+                           (State == CheckoutState.Processing && ConfirmationId is not null);
+
+    /// <summary>FR-CK-28: an unpaid checkout whose expiry has passed.</summary>
+    public bool DueToExpire(DateTimeOffset now) => Unpaid && now >= ExpiresAt;
+
+    /// <summary>FR-CK-29, UC-25 AF-03: only an unpaid checkout before its expiry is canceled.</summary>
+    public bool CanCancel(DateTimeOffset now) => Unpaid && now < ExpiresAt;
+
+    /// <summary>UC-25 expiry, step 2.</summary>
+    public void Expire() => End(CheckoutState.Expired);
+
+    /// <summary>UC-25 cancellation, step 3.</summary>
+    public void Cancel() => End(CheckoutState.Canceled);
+
+    /// <summary>
+    ///     The checkout takes no payment again and its open bill is void; a payment the company confirms afterwards is
+    ///     refunded (FR-CK-30), found by the bill it keeps.
+    /// </summary>
+    private void End(CheckoutState state)
+    {
+        State = state;
+        ConfirmationId = null;
+        AttemptKey = null;
+
+        if (Bill is { State: BillState.Open } open)
+        {
+            open.Void();
+        }
+    }
+
     /// <summary>UC-20 step 10.</summary>
     public void Paid(Subscription? subscription, Bill? bill)
     {

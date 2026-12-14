@@ -39,3 +39,15 @@ public class OpenCheckoutCommand : BaseCommand
     [JsonIgnore]
     public Guid IntegrationId { get; set; }
 }
+
+/// <summary><c>POST /api/v1/checkouts/{id}/cancel</c> (UC-25, FR-CK-29).</summary>
+public class CancelCheckoutCommand : BaseCommand
+{
+    /// <summary>The checkout, from the route.</summary>
+    [JsonIgnore]
+    public Guid CheckoutId { get; set; }
+
+    /// <summary>The integration of the request's API key.</summary>
+    [JsonIgnore]
+    public Guid IntegrationId { get; set; }
+}

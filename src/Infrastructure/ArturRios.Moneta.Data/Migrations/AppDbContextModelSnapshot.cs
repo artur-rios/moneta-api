@@ -1111,6 +1111,10 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("public_id");
 
+                    b.Property<DateTimeOffset?>("RefundDueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("refund_due_at");
+
                     b.Property<DateTimeOffset?>("SettledAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("settled_at");

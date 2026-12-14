@@ -2,15 +2,20 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ArturRios.Moneta.Command.Handlers;
+using ArturRios.Moneta.Command.Jobs;
 using ArturRios.Moneta.Data.Configuration;
 using ArturRios.Moneta.Domain.Entities;
 using ArturRios.Moneta.Domain.Enums;
 using ArturRios.Moneta.Infrastructure.Apps;
+using ArturRios.Moneta.Shared.Checkouts;
 using ArturRios.Moneta.WebApi.Tests.Support;
 using ArturRios.Util.Test.Attributes;
 using ArturRios.Util.Test.Functional;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace ArturRios.Moneta.WebApi.Tests.Controllers;
 
@@ -276,5 +281,88 @@ public class AppApiControllerTests(FunctionalFixture fixture) : FunctionalTest(f
         // Then
         Assert.Equal(["live"], await QueryDatabaseAsync(server, context => context.IdempotencyRecords
             .Where(x => x.SellerId == shop.Seller.Id).Select(x => x.Key).ToListAsync(Token)));
+    }
+
+    private async Task<Guid> OpenAsync(WebApiHost<Program> server, Shop shop)
+    {
+        var opened = await SendAsync(server, HttpMethod.Post, "/api/v1/checkouts", shop.Key, Body(shop.Price.PublicId));
+        Assert.Equal(HttpStatusCode.Created, opened.StatusCode);
+
+        return (await JsonAsync(opened)).GetProperty("data").GetProperty("id").GetGuid();
+    }
+
+    [FunctionalFact]
+    public async Task GivenAnOpenCheckout_WhenTheAppCancelsIt_ThenItGets200AndARepeatWithTheSameKeyGetsTheSameAnswer()
+    {
+        // Given
+        var server = StartServer();
+        var shop = await ShopAsync(server);
+        var id = await OpenAsync(server, shop);
+
+        // When (UC-25 steps 1 to 4, AF-04)
+        var canceled = await SendAsync(server, HttpMethod.Post, $"/api/v1/checkouts/{id}/cancel", shop.Key,
+            idempotencyKey: "cancel-1");
+        var repeated = await SendAsync(server, HttpMethod.Post, $"/api/v1/checkouts/{id}/cancel", shop.Key,
+            idempotencyKey: "cancel-1");
+        var again = await SendAsync(server, HttpMethod.Post, $"/api/v1/checkouts/{id}/cancel", shop.Key,
+            idempotencyKey: "cancel-2");
+
+        // Then
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.Conflict),
+            (canceled.StatusCode, repeated.StatusCode, again.StatusCode));
+        var data = (await JsonAsync(canceled)).GetProperty("data");
+        Assert.Equal((id, "Canceled"), (data.GetProperty("id").GetGuid(), data.GetProperty("state").GetString()));
+        var replayed = (await JsonAsync(repeated)).GetProperty("data");
+        Assert.Equal((id, "Canceled"),
+            (replayed.GetProperty("id").GetGuid(), replayed.GetProperty("state").GetString()));
+        Assert.Equal(CheckoutState.Canceled, await QueryDatabaseAsync(server,
+            context => context.Checkouts.Where(x => x.PublicId == id).Select(x => x.State).SingleAsync(Token)));
+        Assert.Equal(1, await QueryDatabaseAsync(server, context => context.Events.CountAsync(
+            x => x.SellerId == shop.Seller.Id && x.Type == EventTypes.CheckoutCanceled, Token)));
+    }
+
+    [FunctionalFact]
+    public async Task GivenRefusals_WhenAnAppCancelsCheckouts_ThenEachAnswersWithItsStatus()
+    {
+        // Given
+        var server = StartServer();
+        var shop = await ShopAsync(server);
+        var other = await ShopAsync(server);
+        var id = await OpenAsync(server, shop);
+        var path = $"/api/v1/checkouts/{id}/cancel";
+
+        // When, Then (AF-01, AF-02)
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(server, HttpMethod.Post, path, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await SendAsync(server, HttpMethod.Post, path, "mk_unknown")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(server, HttpMethod.Post, path, other.Key)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(server, HttpMethod.Post,
+            $"/api/v1/checkouts/{Guid.NewGuid()}/cancel", shop.Key)).StatusCode);
+        Assert.Equal(CheckoutState.Open, await QueryDatabaseAsync(server,
+            context => context.Checkouts.Where(x => x.PublicId == id).Select(x => x.State).SingleAsync(Token)));
+    }
+
+    [FunctionalFact]
+    public async Task GivenACheckoutPastItsExpiry_WhenTheSchedulerRuns_ThenItExpiresAndTheAppIsTold()
+    {
+        // Given
+        var server = StartServer();
+        var shop = await ShopAsync(server);
+        var id = await OpenAsync(server, shop);
+        var later = new FakeTimeProvider(DateTimeOffset.UtcNow.AddHours(25));
+
+        // When (UC-25 expiry)
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            await new ExpireCheckoutsJob(scope.ServiceProvider.GetRequiredService<CheckoutPages>(),
+                scope.ServiceProvider.GetRequiredService<CheckoutEndings>(), later,
+                NullLogger<ExpireCheckoutsJob>.Instance).RunAsync(Token);
+        }
+
+        // Then
+        Assert.Equal(CheckoutState.Expired, await QueryDatabaseAsync(server,
+            context => context.Checkouts.Where(x => x.PublicId == id).Select(x => x.State).SingleAsync(Token)));
+        Assert.Equal(1, await QueryDatabaseAsync(server, context => context.Events.CountAsync(
+            x => x.SellerId == shop.Seller.Id && x.Type == EventTypes.CheckoutExpired, Token)));
     }
 }

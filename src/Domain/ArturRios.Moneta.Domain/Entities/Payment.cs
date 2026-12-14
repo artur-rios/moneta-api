@@ -45,6 +45,12 @@ public class Payment : Entity<long>
 
     public DateTimeOffset? SettledAt { get; private set; }
 
+    /// <summary>
+    ///     Set when the payment succeeded for a checkout that had already expired or been canceled: it is refunded in
+    ///     full automatically (FR-CK-30).
+    /// </summary>
+    public DateTimeOffset? RefundDueAt { get; private set; }
+
     public static Payment Start(Bill bill, PaymentAccount account, Guid idempotencyKey, DateTimeOffset now) => new()
     {
         Bill = bill,
@@ -66,6 +72,13 @@ public class Payment : Entity<long>
         PaymentMethod = method ?? PaymentMethod;
         State = PaymentState.Succeeded;
         SettledAt = now;
+    }
+
+    /// <summary>UC-25 AF-06: the company confirmed it after its checkout ended, so it is owed back (FR-CK-30).</summary>
+    public void SucceedLate(string? companyReference, DateTimeOffset now)
+    {
+        Succeed(companyReference, now);
+        RefundDueAt = now;
     }
 
     public void Fail(PaymentFailureKind kind, string? reason, string? companyReference, DateTimeOffset now)

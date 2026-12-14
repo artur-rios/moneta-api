@@ -10,6 +10,7 @@ using ArturRios.Moneta.Data.Configuration;
 using ArturRios.Moneta.Domain.Entities;
 using ArturRios.Moneta.Domain.Enums;
 using ArturRios.Moneta.Shared.Apps;
+using ArturRios.Moneta.Shared.Checkouts;
 using ArturRios.Moneta.Shared.Secrets;
 using ArturRios.Moneta.WebApi.Tests.Support;
 using ArturRios.Util.Test.Attributes;
@@ -222,5 +223,45 @@ public class NotificationsControllerTests(FunctionalFixture fixture) : Functiona
         Assert.Equal(HttpStatusCode.Accepted, waiting.StatusCode);
         var stored = await StoredAsync(server, checkout);
         Assert.Equal((CheckoutState.Paid, SubscriptionState.Active), (stored.State, stored.Subscription!.State));
+    }
+
+    [FunctionalFact]
+    public async Task GivenACheckoutThatExpiredWaitingOnTheBank_WhenItsPaymentIsConfirmedLate_ThenThePaymentIsOwedBack()
+    {
+        // Given (UC-25)
+        var server = Server();
+        var (checkout, first, _) = await CheckoutAsync(server);
+        First.Script(GatewayOperations.ConfirmCard, GatewayResult<CardConfirmation>.NeedsCustomer("pi_secret"));
+        await EnterAndPayAsync(server, checkout);
+        var waiting = await StoredAsync(server, checkout);
+        var later = new FakeTimeProvider(DateTimeOffset.UtcNow.AddHours(3));
+
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            await new ExpireCheckoutsJob(scope.ServiceProvider.GetRequiredService<CheckoutPages>(),
+                scope.ServiceProvider.GetRequiredService<CheckoutEndings>(), later,
+                NullLogger<ExpireCheckoutsJob>.Instance).RunAsync(Token);
+        }
+
+        First.CompleteCustomerStep(waiting.ConfirmationId!, true);
+        var payment = await QueryDatabaseAsync(server, context => context.Payments.AsNoTracking()
+            .SingleAsync(x => x.BillId == waiting.BillId, Token));
+        var reference = payment.CompanyReference ?? "pi_late";
+
+        // When (AF-06)
+        var applied = await NotifyAsync(server, "fake", first, First.Notify(GatewayEventTypes.PaymentSucceeded,
+            reference, payment.PublicId.ToString(), DateTimeOffset.UtcNow));
+
+        // Then (FR-CK-30)
+        Assert.Equal(HttpStatusCode.OK, applied.StatusCode);
+        Assert.Equal(CheckoutState.Expired, (await StoredAsync(server, checkout)).State);
+        await using var read = server.Services.CreateAsyncScope();
+        var context = read.ServiceProvider.GetRequiredService<AppDbContext>();
+        var settled = await context.Payments.AsNoTracking().Include(x => x.Bill)
+            .SingleAsync(x => x.Id == payment.Id, Token);
+        Assert.Equal((PaymentState.Succeeded, BillState.Void), (settled.State, settled.Bill.State));
+        Assert.NotNull(settled.RefundDueAt);
+        Assert.Equal([EventTypes.CheckoutExpired], await context.Events.AsNoTracking()
+            .Where(x => x.SellerId == checkout.SellerId).Select(x => x.Type).ToListAsync(Token));
     }
 }
