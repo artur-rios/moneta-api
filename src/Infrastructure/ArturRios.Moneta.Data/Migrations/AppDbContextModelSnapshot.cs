@@ -136,6 +136,26 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("paid_at");
 
+                    b.Property<long?>("PayAccountId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("pay_account_id");
+
+                    b.Property<Guid?>("PayAttemptKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pay_attempt_key");
+
+                    b.Property<string>("PayConfirmationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("pay_confirmation_id");
+
+                    b.PrimitiveCollection<List<long>>("PayFailedAccountIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint[]")
+                        .HasColumnName("pay_failed_account_ids")
+                        .HasDefaultValueSql("'{}'");
+
                     b.Property<DateTimeOffset?>("PeriodEnd")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("period_end");
@@ -184,6 +204,9 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.HasIndex("NextRetryAt")
                         .HasDatabaseName("ix_bill_next_retry_at")
                         .HasFilter("next_retry_at IS NOT NULL");
+
+                    b.HasIndex("PayAccountId")
+                        .HasDatabaseName("ix_bill_pay_account_id");
 
                     b.HasIndex("PublicId")
                         .IsUnique()
@@ -1237,7 +1260,12 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.HasIndex("BillId", "Attempt", "PaymentMethodId")
                         .IsUnique()
                         .HasDatabaseName("ix_payment_bill_id_attempt_payment_method_id")
-                        .HasFilter("payment_method_id IS NOT NULL");
+                        .HasFilter("payment_method_id IS NOT NULL AND attempt > 0");
+
+                    b.HasIndex(new[] { "BillId" }, "ix_payment_bill_id_pending_by_customer")
+                        .IsUnique()
+                        .HasDatabaseName("ix_payment_bill_id_pending_by_customer")
+                        .HasFilter("attempt = 0 AND state = 'Pending'");
 
                     b.ToTable("payment", (string)null);
                 });
@@ -2092,6 +2120,12 @@ namespace ArturRios.Moneta.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_bill_customer_customer_id");
 
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.PaymentAccount", "PayAccount")
+                        .WithMany()
+                        .HasForeignKey("PayAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_bill_payment_account_pay_account_id");
+
                     b.HasOne("ArturRios.Moneta.Domain.Entities.Seller", "Seller")
                         .WithMany()
                         .HasForeignKey("SellerId")
@@ -2108,6 +2142,8 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.Navigation("ChangePrice");
 
                     b.Navigation("Customer");
+
+                    b.Navigation("PayAccount");
 
                     b.Navigation("Seller");
 

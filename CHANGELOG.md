@@ -212,6 +212,15 @@ All notable changes to this project are documented here. The format follows
   at once whoever asks, a canceled one is refused with `409`, and one whose payment is being confirmed is answered `409`
   until it settles. The matching `.../uncancel` endpoints undo a cancellation at the end of the period until the period
   ends.
+- Paying an overdue bill (UC-30, moneta-docs#31): the pay link in the customer's email opens `/api/bills/{id}`, which
+  anyone holding it reads and pays by card without signing in, as a checkout is paid: `POST .../card-entry` loads the
+  card fields from the first card account of the seller's order that has not failed the bill, `POST .../payments` pays,
+  and `POST .../refresh` reads back the bank's step. In the customer area `POST /api/customer-area/bills/{id}/payments`
+  pays with a saved card, and each bill says whether it is `payable`. A paid bill makes a PastDue subscription Active
+  again, and a Suspended one Active with a new period from that day. The customer's own payments never count as retries
+  and never fall back to the subscription's cards; one at a time awaits its outcome per bill, a bank step left for a day
+  is given up, and one the company confirms after the bill was paid another way is owed back. Bills keep the current
+  card attempt (`bill.pay_account_id`, `pay_attempt_key`, `pay_confirmation_id`, `pay_failed_account_ids`).
 
 ### Removed
 

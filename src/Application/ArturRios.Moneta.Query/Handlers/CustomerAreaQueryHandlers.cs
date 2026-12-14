@@ -140,3 +140,25 @@ public class ListCustomerChangePricesQueryHandler(
             .WithMessage(SubscriptionChangeMessages.PricesRetrieved);
     }
 }
+
+/// <summary>
+///     UC-30 step 2, AF-01, AF-02: the bill its pay link names, to anyone holding the link, paid, void or still to pay.
+/// </summary>
+public class GetBillPageQueryHandler(IAsyncReadOnlyRepository<Bill, long> bills)
+    : IQueryHandlerAsync<GetBillPageQuery, BillPageQueryOutput>
+{
+    public async Task<DataOutput<BillPageQueryOutput?>> HandleAsync(GetBillPageQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var bill = await bills.Query().AsNoTracking()
+            .Include(x => x.Seller)
+            .Include(x => x.Lines)
+            .Include(x => x.Subscription!).ThenInclude(x => x.Price).ThenInclude(x => x.Product)
+            .FirstOrDefaultAsync(x => x.PublicId == query.BillId && x.Subscription != null, cancellationToken);
+
+        return bill is null
+            ? DataOutput<BillPageQueryOutput?>.New.WithError(BillPaymentMessages.NotFound)
+            : DataOutput<BillPageQueryOutput?>.New.WithData(new BillPageQueryOutput { Bill = BillPageView.From(bill) })
+                .WithMessage(BillPaymentMessages.Retrieved);
+    }
+}

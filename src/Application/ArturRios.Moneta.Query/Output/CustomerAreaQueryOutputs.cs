@@ -26,3 +26,9 @@ public class CustomerChangePricesQueryOutput : QueryOutput
 {
     public IReadOnlyList<CustomerPriceOption> Prices { get; init; } = [];
 }
+
+/// <summary>An overdue bill's page (UC-30 step 2).</summary>
+public class BillPageQueryOutput : QueryOutput
+{
+    public BillPageView Bill { get; init; } = null!;
+}

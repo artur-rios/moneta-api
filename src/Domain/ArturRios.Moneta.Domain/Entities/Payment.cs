@@ -80,6 +80,37 @@ public class Payment : Entity<long>
         CreatedAt = now
     };
 
+    /// <summary>UC-30: the attempt number of a payment the customer makes themselves, which is never a retry.</summary>
+    public const int CustomerAttempt = 0;
+
+    /// <summary>UC-30: why a customer's payment whose bank step they never took was given up.</summary>
+    public const string AbandonedReason = "customer_abandoned";
+
+    /// <summary>UC-30: the customer pays a bill with a card typed into the company's fields, at <paramref name="account" />.</summary>
+    public static Payment ByCustomer(Bill bill, PaymentAccount account, Guid idempotencyKey, DateTimeOffset now) =>
+        new()
+        {
+            Bill = bill,
+            PaymentAccount = account,
+            Method = PaymentKind.Card,
+            IdempotencyKey = idempotencyKey,
+            Amount = bill.Total,
+            State = PaymentState.Pending,
+            Attempt = CustomerAttempt,
+            CreatedAt = now
+        };
+
+    /// <summary>UC-30: the customer pays a bill with one of their saved methods.</summary>
+    public static Payment ByCustomer(Bill bill, PaymentMethod method, DateTimeOffset now) =>
+        Charge(bill, method, CustomerAttempt, now);
+
+    public bool ByTheCustomer => Attempt == CustomerAttempt;
+
+    /// <summary>Given up: the customer never took their bank's step. The company may still confirm it late.</summary>
+    public bool Abandoned => State == PaymentState.Failed && FailureReason == AbandonedReason;
+
+    public void Abandon(DateTimeOffset now) => Fail(PaymentFailureKind.Decline, AbandonedReason, null, now);
+
     /// <summary>The company's identifier, as soon as it is known, even before the payment settles.</summary>
     public void Reference(string? companyReference) => CompanyReference ??= companyReference;
 

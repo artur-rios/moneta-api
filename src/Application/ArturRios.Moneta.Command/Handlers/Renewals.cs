@@ -35,6 +35,9 @@ public sealed class Renewals(
     /// <summary>The reason a payment fails when only the customer could have authenticated it.</summary>
     public const string NeedsCustomerReason = "needs_customer";
 
+    /// <summary>UC-30: how long a customer's bank step is waited for before its payment is given up.</summary>
+    public static readonly TimeSpan BankStepTimeout = TimeSpan.FromDays(1);
+
     /// <summary>Up to <paramref name="count" /> subscriptions of active sellers <paramref name="where" /> matches, oldest first.</summary>
     public Task<List<Subscription>> ListAsync(Expression<Func<Subscription, bool>> where, int count,
         CancellationToken cancellationToken) =>
@@ -204,7 +207,7 @@ public sealed class Renewals(
     }
 
     /// <summary>A payment failed: a decline or a company failure (FR-GW-14), and the app is told.</summary>
-    private Task DeclineAsync(Payment payment, PaymentFailureKind kind, string? reason, string? companyReference) =>
+    public Task DeclineAsync(Payment payment, PaymentFailureKind kind, string? reason, string? companyReference) =>
         transactions.RunAsync(async () =>
         {
             payment.Fail(kind, reason, companyReference, clock.GetUtcNow());
@@ -218,7 +221,7 @@ public sealed class Renewals(
     ///     Step 7: the bill is paid and the subscription is Active in its new period; a PastDue one is reactivated. The
     ///     app is told, and every subscription sent says whether it gives access (FR-EV-13).
     /// </summary>
-    private async Task PaidAsync(Bill bill, Payment? payment, string? companyReference)
+    public async Task PaidAsync(Bill bill, Payment? payment, string? companyReference)
     {
         var now = clock.GetUtcNow();
         var subscription = bill.Subscription!;
@@ -296,7 +299,11 @@ public sealed class Renewals(
         CancellationToken cancellationToken) =>
         ReadPayments()
             .Where(x => x.State == PaymentState.Pending && x.CreatedAt <= startedBefore &&
-                        (x.Bill.Reason == BillReason.Renewal || x.Bill.Reason == BillReason.Change))
+                        (x.Bill.Reason == BillReason.Renewal || x.Bill.Reason == BillReason.Change) &&
+                        // UC-30: the customer's bank step is theirs to take, for a day.
+                        !(x.Attempt == Payment.CustomerAttempt && x.Bill.PayConfirmationId != null &&
+                          x.Bill.PayAttemptKey == x.IdempotencyKey &&
+                          x.CreatedAt > clock.GetUtcNow() - BankStepTimeout))
             .OrderBy(x => x.Id).Take(count).ToListAsync(cancellationToken);
 
     /// <summary>
@@ -357,8 +364,14 @@ public sealed class Renewals(
 
         var reference = Guid.TryParse(@event.Reference, out var parsed) ? parsed : (Guid?)null;
         var accountId = account.Id;
+        var late = @event.Type == GatewayEventTypes.PaymentSucceeded;
         var payment = await ReadPayments()
-            .FirstOrDefaultAsync(x => x.PaymentAccount!.Id == accountId && x.State == PaymentState.Pending &&
+            .FirstOrDefaultAsync(x => x.PaymentAccount!.Id == accountId &&
+                                      // UC-30: a customer's payment given up at their bank step may still be confirmed.
+                                      (x.State == PaymentState.Pending ||
+                                       (late && x.Attempt == Payment.CustomerAttempt &&
+                                        x.State == PaymentState.Failed &&
+                                        x.FailureReason == Payment.AbandonedReason)) &&
                                       (x.Bill.Reason == BillReason.Renewal || x.Bill.Reason == BillReason.Change) &&
                                       (x.CompanyReference == @event.ObjectId || x.PublicId == reference),
                 cancellationToken);
@@ -393,6 +406,13 @@ public sealed class Renewals(
             return;
         }
 
+        if (payment.ByTheCustomer)
+        {
+            await SettleCustomerAsync(payment, state, companyReference);
+
+            return;
+        }
+
         switch (state)
         {
             case GatewayPaymentStates.Succeeded:
@@ -420,6 +440,54 @@ public sealed class Renewals(
         }
 
         await AdvanceAsync(payment.Bill, payment.Attempt, cancellationToken);
+    }
+
+    /// <summary>
+    ///     UC-30: the outcome of a payment the customer made themselves. It pays the bill, or fails alone: the
+    ///     subscription's methods are never charged after it. One confirmed once the bill was paid another way, or voided,
+    ///     is owed back (FR-CK-30).
+    /// </summary>
+    public async Task SettleCustomerAsync(Payment payment, GatewayPaymentStates? state, string? companyReference)
+    {
+        var bill = payment.Bill;
+        var now = clock.GetUtcNow();
+
+        switch (state)
+        {
+            case GatewayPaymentStates.Succeeded when bill.State == BillState.Open:
+                await PaidAsync(bill, payment, companyReference);
+
+                return;
+
+            case GatewayPaymentStates.Succeeded:
+                payment.SucceedLate(companyReference, now);
+                await payments.UpdateAsync(payment, CancellationToken.None);
+
+                return;
+
+            case GatewayPaymentStates.Pending:
+            case GatewayPaymentStates.NeedsCustomer when bill.AtBankStep(payment) &&
+                                                         now - payment.CreatedAt < BankStepTimeout:
+                payment.Reference(companyReference);
+                await payments.UpdateAsync(payment, CancellationToken.None);
+
+                return;
+
+            case GatewayPaymentStates.NeedsCustomer:
+                await DeclineAsync(payment, PaymentFailureKind.Decline, Payment.AbandonedReason, companyReference);
+
+                return;
+
+            case null:
+                await DeclineAsync(payment, PaymentFailureKind.CompanyFailure, null, null);
+
+                return;
+
+            default:
+                await DeclineAsync(payment, PaymentFailureKind.Decline, null, companyReference);
+
+                return;
+        }
     }
 
     /// <summary>UC-26 AF-04: canceled at the end of its period, its open bills voided; the app and the customer are told.</summary>
@@ -622,7 +690,9 @@ public sealed class Renewals(
         .Include(x => x.DefaultMethod).ThenInclude(x => x!.PaymentAccount)
         .Include(x => x.BackupMethod).ThenInclude(x => x!.PaymentAccount);
 
-    private IQueryable<Bill> ReadBills() => bills.Query()
+    /// <summary>Bills with what charging and settling them needs.</summary>
+    public IQueryable<Bill> ReadBills() => bills.Query()
+        .Include(x => x.PayAccount)
         .Include(x => x.Seller)
         .Include(x => x.Customer)
         .Include(x => x.Lines)
