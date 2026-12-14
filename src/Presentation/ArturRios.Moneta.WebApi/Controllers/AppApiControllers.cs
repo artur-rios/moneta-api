@@ -37,7 +37,7 @@ public class AppProductsController(QueryMediator queryMediator) : Controller
         .ToActionResult(statusMap: AppMessages.StatusCodes);
 }
 
-/// <summary>Checkouts, opened by the seller's apps (UC-19).</summary>
+/// <summary>Checkouts, opened by the seller's apps (UC-19) and canceled by them (UC-25).</summary>
 [Route("api/v1/checkouts")]
 [RoleRequirement((int)CallerKind.App)]
 public class AppCheckoutsController(CommandMediator commandMediator) : Controller
@@ -65,4 +65,24 @@ public class AppCheckoutsController(CommandMediator commandMediator) : Controlle
             .Select(output => output.Checkout)
             .ToActionResult(statusMap: CheckoutMessageMap.StatusCodes);
     }
+
+    /// <summary>
+    ///     Cancels a checkout of the key's seller that is not paid and not past its expiry (UC-25): 200 with the canceled
+    ///     checkout, whose apps are sent <c>checkout.canceled</c>. 404 for a checkout of no checkout's seller; 409 for one
+    ///     already Paid, Expired or Canceled, past its expiry, settling a payment, or changed meanwhile. A repeat with the
+    ///     same <c>Idempotency-Key</c> within 24 hours returns the first answer.
+    /// </summary>
+    [HttpPost("{id:guid}/cancel")]
+    [Idempotent]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<DataOutput<AppCheckoutView?>>> Cancel(Guid id) =>
+        (await commandMediator.ExecuteCommandAsync<CancelCheckoutCommand, CheckoutCommandOutput>(
+            new CancelCheckoutCommand { CheckoutId = id, IntegrationId = HttpContext.GetUser<MonetaCaller>()!.Id }))
+        .Select(output => output.Checkout)
+        .ToActionResult(statusMap: CheckoutMessageMap.StatusCodes);
 }

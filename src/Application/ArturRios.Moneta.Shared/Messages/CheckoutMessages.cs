@@ -5,6 +5,16 @@ public static class CheckoutMessages
 {
     public const string ProductsRetrieved = "Products retrieved.";
     public const string Opened = "Checkout opened.";
+    public const string Canceled = "Checkout canceled.";
+
+    /// <summary>UC-25 AF-02: none of the key's seller has it.</summary>
+    public const string CheckoutNotFound = "This checkout does not exist.";
+
+    /// <summary>UC-25 AF-03: Paid, Expired, Canceled, past its expiry, or settling a payment.</summary>
+    public const string NotOpen = "This checkout is no longer open.";
+
+    /// <summary>Another change was saved first, such as the customer starting a payment.</summary>
+    public const string ChangedMeanwhile = "The checkout changed while it was being canceled; try again.";
 
     /// <summary>AF-03: a price unknown or of another seller (FR-AU-07).</summary>
     public const string PriceNotFound = "This price does not exist.";
@@ -52,6 +62,10 @@ public static class CheckoutMessageMap
         AppMessages.StatusCodes)
     {
         [CheckoutMessages.Opened] = 201,
+        [CheckoutMessages.Canceled] = 200,
+        [CheckoutMessages.CheckoutNotFound] = 404,
+        [CheckoutMessages.NotOpen] = 409,
+        [CheckoutMessages.ChangedMeanwhile] = 409,
         [CheckoutMessages.PriceNotFound] = 404,
         [CheckoutMessages.CustomerNotFound] = 404,
         [CheckoutMessages.ProductArchived] = 409,

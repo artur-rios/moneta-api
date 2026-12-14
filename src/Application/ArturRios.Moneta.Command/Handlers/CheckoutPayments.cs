@@ -354,10 +354,17 @@ public sealed class CheckoutPayments(
                 var billId = payment?.Bill.Id;
                 var checkout = payment is null
                     ? null
-                    : await pages.FindAsync(x => x.State == CheckoutState.Processing && x.Bill!.Id == billId,
-                        cancellationToken);
+                    : await pages.FindAsync(x => x.Bill!.Id == billId, cancellationToken);
 
-                if (checkout is null)
+                // UC-25 AF-06: the checkout ended while its payment waited (FR-CK-30).
+                if (checkout is { State: CheckoutState.Expired or CheckoutState.Canceled })
+                {
+                    await SettleLateAsync(payment!, @event);
+
+                    return EventApplication.Applied;
+                }
+
+                if (checkout is not { State: CheckoutState.Processing })
                 {
                     return EventApplication.Applied;
                 }
@@ -389,6 +396,29 @@ public sealed class CheckoutPayments(
             default:
                 return EventApplication.Unhandled;
         }
+    }
+
+    /// <summary>
+    ///     UC-25 AF-06: a payment the company settles after its checkout expired or was canceled. One it confirms is owed
+    ///     back in full (FR-CK-30), which UC-34's automatic refunds make; the checkout stays ended and nothing starts.
+    /// </summary>
+    private async Task SettleLateAsync(Payment payment, GatewayEvent @event)
+    {
+        var now = clock.GetUtcNow();
+
+        switch (@event.Type)
+        {
+            case GatewayEventTypes.PaymentSucceeded:
+                payment.SucceedLate(@event.ObjectId, now);
+                break;
+            case GatewayEventTypes.PaymentFailed:
+                payment.Fail(PaymentFailureKind.Decline, null, @event.ObjectId, now);
+                break;
+            default:
+                return;
+        }
+
+        await payments.UpdateAsync(payment, CancellationToken.None);
     }
 
     private async Task<CardOutcome> SettleAsync(Checkout checkout, Payment? payment, bool trial,
