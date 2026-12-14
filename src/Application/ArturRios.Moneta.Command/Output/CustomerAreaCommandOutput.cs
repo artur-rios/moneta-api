@@ -15,3 +15,12 @@ public class CustomerSessionCommandOutput : CommandOutput
 {
     public CustomerSessionView? Session { get; init; }
 }
+
+/// <summary>The customer's billing details as saved (UC-39 step 3).</summary>
+public class CustomerDetailsCommandOutput : CommandOutput
+{
+    public CustomerDetailsView? Details { get; init; }
+}
+
+/// <summary>Nothing: the session ended (UC-39 step 5).</summary>
+public class EndCustomerSessionCommandOutput : CommandOutput;

@@ -185,6 +185,12 @@ All notable changes to this project are documented here. The format follows
   link works once, within 15 minutes. `400` for an invalid address; `429` with `Retry-After` when one email was asked
   for more than `MONETA_RATE_LIMIT_TARGET_PERMIT_LIMIT` (5) times in the window, whatever the seller. Session links now
   name their seller (`?seller=<id>`), so a page whose link no longer works can offer to email another.
+- The customer area's records (UC-39, moneta-docs#36), for a customer session alone (`403` for any other caller):
+  `GET /api/customer-area/subscriptions` with each subscription's plan, price, quantity, coupon, next charge date and
+  amount, scheduled change and payment methods; `GET /api/customer-area/bills` with each bill's lines and payments;
+  `GET` and `PUT /api/customer-area/details` for the customer's name, billing country and CPF or CNPJ, `400` naming an
+  invalid field, the subscriptions keeping their currency; and `DELETE /api/customer-area/session` to sign out. A
+  customer reaches their own records only.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 

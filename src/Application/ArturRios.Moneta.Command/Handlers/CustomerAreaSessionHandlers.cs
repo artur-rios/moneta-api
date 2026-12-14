@@ -190,3 +190,72 @@ public class RequestSessionLinkCommandHandler(
         }
     }
 }
+
+/// <summary>
+///     UC-39 step 3 (FR-CA-06): the session's customer corrects their name, billing country and CPF or CNPJ. A customer
+///     in Brazil of a seller with invoices on keeps a CPF or CNPJ, as at checkout. Their subscriptions keep their
+///     currency; only new checkouts follow the new country (AF-04).
+/// </summary>
+public class UpdateCustomerDetailsCommandHandler(
+    IAsyncRepository<Customer, long> customers,
+    IValidator<UpdateCustomerDetailsCommand> validator)
+    : ICommandHandlerAsync<UpdateCustomerDetailsCommand, CustomerDetailsCommandOutput>
+{
+    public async Task<DataOutput<CustomerDetailsCommandOutput?>> HandleAsync(UpdateCustomerDetailsCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<CustomerDetailsCommandOutput?>.New;
+
+        // AF-02.
+        var validation = await validator.ValidateAsync(command, cancellationToken);
+
+        if (!validation.IsValid)
+        {
+            return output.WithErrors(validation.Errors.Select(failure => failure.ErrorMessage));
+        }
+
+        var customer = await customers.Query().Include(x => x.Seller)
+            .FirstOrDefaultAsync(x => x.PublicId == command.CustomerId && x.DeletedAt == null, cancellationToken);
+
+        if (customer is null)
+        {
+            return output.WithError(CustomerAreaMessages.CustomerNotFound);
+        }
+
+        var country = command.BillingCountry!.Trim().ToUpperInvariant();
+
+        if (country == "BR" && string.IsNullOrWhiteSpace(command.TaxNumber) && customer.Seller.InvoicesOn)
+        {
+            return output.WithError(CustomerAreaMessages.TaxNumberRequired);
+        }
+
+        customer.ChangeDetails(command.Name!, country, command.TaxNumber);
+        await customers.UpdateAsync(customer, cancellationToken);
+
+        return output.WithData(new CustomerDetailsCommandOutput { Details = CustomerDetailsView.From(customer) })
+            .WithMessage(CustomerAreaMessages.DetailsSaved);
+    }
+}
+
+/// <summary>
+///     UC-39 step 5 (FR-CA-08, FR-AU-11): the customer signs out, and the session's token stops working. Signing out of
+///     a session that already ended keeps the time it ended.
+/// </summary>
+public class EndCustomerSessionCommandHandler(IAsyncRepository<CustomerSession, long> sessions, TimeProvider clock)
+    : ICommandHandlerAsync<EndCustomerSessionCommand, EndCustomerSessionCommandOutput>
+{
+    public async Task<DataOutput<EndCustomerSessionCommandOutput?>> HandleAsync(EndCustomerSessionCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var session = await sessions.Query()
+            .FirstOrDefaultAsync(x => x.PublicId == command.SessionId, cancellationToken);
+
+        if (session is { EndedAt: null })
+        {
+            session.End(clock.GetUtcNow());
+            await sessions.UpdateAsync(session, cancellationToken);
+        }
+
+        return DataOutput<EndCustomerSessionCommandOutput?>.New.WithMessage(CustomerAreaMessages.SignedOut);
+    }
+}

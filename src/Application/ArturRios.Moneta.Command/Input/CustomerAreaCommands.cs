@@ -34,3 +34,23 @@ public class OpenCustomerSessionCommand : BaseCommand
     /// <summary>The session link's token, the last segment of its address.</summary>
     public string? Token { get; set; }
 }
+
+/// <summary><c>PUT /api/customer-area/details</c> (UC-39 step 3, FR-CA-06).</summary>
+public class UpdateCustomerDetailsCommand : BaseCommand
+{
+    public string? Name { get; set; }
+    public string? BillingCountry { get; set; }
+    public string? TaxNumber { get; set; }
+
+    /// <summary>The customer of the request's session (FR-AU-12).</summary>
+    [JsonIgnore]
+    public Guid CustomerId { get; set; }
+}
+
+/// <summary><c>DELETE /api/customer-area/session</c> (UC-39 step 5, FR-CA-08).</summary>
+public class EndCustomerSessionCommand : BaseCommand
+{
+    /// <summary>The request's session.</summary>
+    [JsonIgnore]
+    public Guid SessionId { get; set; }
+}

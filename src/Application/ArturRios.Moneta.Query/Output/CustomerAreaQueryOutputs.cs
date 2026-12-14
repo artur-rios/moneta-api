@@ -1,0 +1,22 @@
+using ArturRios.Mediator.Query;
+using ArturRios.Moneta.Shared.Customers;
+
+namespace ArturRios.Moneta.Query.Output;
+
+/// <summary>The customer's subscriptions; the controller answers with the list as <c>data</c>.</summary>
+public class CustomerSubscriptionsQueryOutput : QueryOutput
+{
+    public IReadOnlyList<CustomerSubscriptionView> Subscriptions { get; init; } = [];
+}
+
+/// <summary>The customer's bills; the controller answers with the list as <c>data</c>.</summary>
+public class CustomerBillsQueryOutput : QueryOutput
+{
+    public IReadOnlyList<CustomerBillView> Bills { get; init; } = [];
+}
+
+/// <summary>The customer's billing details.</summary>
+public class CustomerDetailsQueryOutput : QueryOutput
+{
+    public CustomerDetailsView? Details { get; init; }
+}
