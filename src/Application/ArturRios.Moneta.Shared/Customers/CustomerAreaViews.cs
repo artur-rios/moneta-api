@@ -119,7 +119,8 @@ public sealed record CustomerBillView(
     DateTimeOffset? PeriodStart,
     DateTimeOffset? PeriodEnd,
     IReadOnlyList<AppBillLine> Lines,
-    IReadOnlyList<CustomerPaymentView> Payments)
+    IReadOnlyList<CustomerPaymentView> Payments,
+    bool Payable)
 {
     /// <param name="bill">With its subscription and lines loaded.</param>
     /// <param name="payments">The bill's payments, oldest first.</param>
@@ -127,7 +128,7 @@ public sealed record CustomerBillView(
         bill.Subscription?.PublicId, bill.Reason, bill.Currency, bill.Total, bill.DueAt, bill.State, bill.PaidAt,
         bill.PeriodStart, bill.PeriodEnd,
         [.. bill.Lines.Select(line => new AppBillLine(line.Description, line.Quantity, line.Amount))],
-        [.. payments.Select(CustomerPaymentView.From)]);
+        [.. payments.Select(CustomerPaymentView.From)], bill.PayableByCustomer);
 }
 
 /// <summary>UC-39 step 3: the billing details a customer reads and corrects (FR-CA-06).</summary>

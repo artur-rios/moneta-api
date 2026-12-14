@@ -183,6 +183,15 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<ChangeSellerSubscriptionCommand, SubscriptionChangeCommandOutput>,
             ChangeSellerSubscriptionCommandHandler>();
 
+        // UC-30.
+        services.AddScoped<BillPayments>();
+        services.AddScoped<ICommandHandlerAsync<PrepareBillCardEntryCommand, BillPageCommandOutput>,
+            PrepareBillCardEntryCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<PayBillCommand, BillPageCommandOutput>, PayBillCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<RefreshBillCommand, BillPageCommandOutput>, RefreshBillCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<PayCustomerBillCommand, BillPageCommandOutput>,
+            PayCustomerBillCommandHandler>();
+
         // UC-29.
         services.AddScoped<SubscriptionCancellations>();
         services.AddScoped<ICommandHandlerAsync<CancelCustomerSubscriptionCommand, SubscriptionChangeCommandOutput>,

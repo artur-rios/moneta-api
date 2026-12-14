@@ -97,6 +97,11 @@ internal static class BillingDbMap
         bill.Property(x => x.ChangeStartsPeriod).IsRequired().HasDefaultValue(false);
         bill.HasIndex(x => x.SubscriptionId, "ix_bill_subscription_id_open_change").IsUnique()
             .HasFilter("reason = 'Change' AND state = 'Open'").HasDatabaseName("ix_bill_subscription_id_open_change");
+
+        // UC-30: the customer's current card attempt on an overdue bill, and the accounts that failed it.
+        bill.HasOne(x => x.PayAccount).WithMany().HasForeignKey(x => x.PayAccountId).OnDelete(DeleteBehavior.Restrict);
+        bill.Property(x => x.PayConfirmationId).HasMaxLength(255);
+        bill.Property(x => x.PayFailedAccountIds).IsRequired().HasColumnType("bigint[]").HasDefaultValueSql("'{}'");
     }
 
     public static void Configure(this EntityTypeBuilder<BillLine> line)
@@ -133,9 +138,14 @@ internal static class BillingDbMap
         // FR-GW-13 and the company's notifications: one payment per company reference in an account.
         payment.HasIndex(x => x.BillId);
 
-        // UC-27: two scheduler instances never charge one card twice in the same attempt at a bill.
+        // UC-27: two scheduler instances never charge one card twice in the same attempt at a bill. The customer's own
+        // payments (UC-30, attempt 0) may try a card again.
         payment.HasIndex(x => new { x.BillId, x.Attempt, x.PaymentMethodId }).IsUnique()
-            .HasFilter("payment_method_id IS NOT NULL");
+            .HasFilter("payment_method_id IS NOT NULL AND attempt > 0");
+
+        // UC-30: one payment of the customer's own awaits its outcome per bill, so two attempts at once never both charge.
+        payment.HasIndex(x => x.BillId, "ix_payment_bill_id_pending_by_customer").IsUnique()
+            .HasFilter("attempt = 0 AND state = 'Pending'").HasDatabaseName("ix_payment_bill_id_pending_by_customer");
         payment.HasIndex(x => new { x.PaymentAccountId, x.CompanyReference }).IsUnique()
             .HasFilter("company_reference IS NOT NULL");
     }

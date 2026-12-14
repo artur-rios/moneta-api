@@ -68,6 +68,27 @@ public class Bill : Entity<long>
     /// <summary>When the scheduler retries an unpaid subscription bill next (FR-SB-11); none after the last retry.</summary>
     public DateTimeOffset? NextRetryAt { get; private set; }
 
+    /// <summary>UC-30: the account the customer's current card attempt is at (FR-CK-10).</summary>
+    public long? PayAccountId { get; private set; }
+
+    public PaymentAccount? PayAccount { get; private set; }
+
+    /// <summary>UC-30: the customer's current attempt's idempotency key, sent to the company (FR-GW-06).</summary>
+    public Guid? PayAttemptKey { get; private set; }
+
+    /// <summary>UC-30: the current attempt's confirmation, while the customer's bank asks them (FR-GW-17).</summary>
+    public string? PayConfirmationId { get; private set; }
+
+    /// <summary>UC-30 AF-04: the accounts that failed this bill's card attempts without acting.</summary>
+    public List<long> PayFailedAccountIds { get; private set; } = [];
+
+    /// <summary>
+    ///     UC-30: a renewal bill still Open whose subscription is PastDue or Suspended, which the customer pays
+    ///     themselves (FR-SB-17).
+    /// </summary>
+    public bool PayableByCustomer => State == BillState.Open && Reason == BillReason.Renewal &&
+                                     Subscription is { State: SubscriptionState.PastDue or SubscriptionState.Suspended };
+
     /// <summary>FR-SB-11: the retries, after the due date: 1, 3 and 7 days.</summary>
     public static readonly TimeSpan[] RetryDelays = [TimeSpan.FromDays(1), TimeSpan.FromDays(3), TimeSpan.FromDays(7)];
 
@@ -194,4 +215,40 @@ public class Bill : Entity<long>
     }
 
     public void BelongTo(Subscription subscription) => Subscription = subscription;
+
+    /// <summary>UC-30: a card attempt starts at <paramref name="account" /> under <paramref name="key" />.</summary>
+    public void StartPayAttempt(PaymentAccount account, Guid key)
+    {
+        PayAccount = account;
+        PayAccountId = account.Id;
+        PayAttemptKey = key;
+        PayConfirmationId = null;
+    }
+
+    /// <summary>UC-30: the customer's bank asks them to confirm the current attempt.</summary>
+    public void AwaitPayConfirmation(string confirmationId) => PayConfirmationId = confirmationId;
+
+    /// <summary>Whether <paramref name="payment" /> is the current attempt, waiting for the customer's bank step.</summary>
+    public bool AtBankStep(Payment payment) =>
+        PayConfirmationId is not null && payment.IdempotencyKey == PayAttemptKey;
+
+    public bool PayFailedAt(PaymentAccount account) => PayFailedAccountIds.Contains(account.Id);
+
+    /// <summary>AF-04: <paramref name="account" /> failed without acting; the next attempt goes to the next account.</summary>
+    public void PayAccountFailed(PaymentAccount account)
+    {
+        if (!PayFailedAt(account))
+        {
+            PayFailedAccountIds = [.. PayFailedAccountIds, account.Id];
+        }
+    }
+
+    /// <summary>The current attempt is over: the card fields are loaded again before the next.</summary>
+    public void ReleasePayAttempt()
+    {
+        PayAccount = null;
+        PayAccountId = null;
+        PayAttemptKey = null;
+        PayConfirmationId = null;
+    }
 }

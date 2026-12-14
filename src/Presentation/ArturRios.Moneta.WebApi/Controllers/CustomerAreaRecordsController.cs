@@ -129,6 +129,31 @@ public class CustomerAreaRecordsController(QueryMediator queryMediator, CommandM
                 CustomerId = Caller.CustomerId!.Value
             })).ToActionResult(statusMap: SubscriptionChangeMessages.StatusCodes);
 
+    /// <summary>
+    ///     Pays an overdue bill with one of the customer's saved cards (UC-30); a new card is paid on the bill's page.
+    ///     200 when paid, the subscription Active again; 202 while the company settles it; 402 when the card was
+    ///     declined, or its bank asks for a step only typing the card can take; 404 for another customer's bill or card;
+    ///     409 for a bill paid, void or not overdue, or one whose payment is being confirmed.
+    /// </summary>
+    [HttpPost("bills/{id:guid}/payments")]
+    [ProducesResponseType<DataOutput<BillPageCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<BillPageCommandOutput>>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<DataOutput<BillPageCommandOutput>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<BillPageCommandOutput>>(StatusCodes.Status402PaymentRequired)]
+    [ProducesResponseType<DataOutput<BillPageCommandOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<BillPageCommandOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<BillPageCommandOutput>>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<DataOutput<BillPageCommandOutput>>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<DataOutput<BillPageCommandOutput?>>> PayBill(Guid id,
+        [FromBody] PayCustomerBillCommand command)
+    {
+        command.BillId = id;
+        command.CustomerId = Caller.CustomerId!.Value;
+
+        return (await commandMediator.ExecuteCommandAsync<PayCustomerBillCommand, BillPageCommandOutput>(command))
+            .ToActionResult(statusMap: BillPaymentMessages.StatusCodes);
+    }
+
     /// <summary>The customer's name, email, billing country and CPF or CNPJ.</summary>
     [HttpGet("details")]
     [ProducesResponseType<DataOutput<CustomerDetailsView>>(StatusCodes.Status200OK)]
