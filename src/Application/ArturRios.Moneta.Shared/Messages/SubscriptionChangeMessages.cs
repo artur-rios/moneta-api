@@ -16,6 +16,27 @@ public static class SubscriptionChangeMessages
 
     public const string CouponRemoved = "The subscription has no coupon.";
 
+    /// <summary>UC-29 step 2.</summary>
+    public const string CancelsAtPeriodEnd = "The subscription gives access until its period ends, and is then canceled.";
+
+    /// <summary>UC-29 step 3.</summary>
+    public const string CanceledNow = "The subscription is canceled.";
+
+    /// <summary>UC-29 step 5.</summary>
+    public const string CancellationUndone = "The cancellation is undone: the subscription renews as before.";
+
+    /// <summary>UC-29 AF-01 (FR-SB-29).</summary>
+    public const string AlreadyCanceled =
+        "This subscription is canceled and cannot be changed; the customer buys again through a new checkout.";
+
+    /// <summary>UC-29 AF-02.</summary>
+    public const string NothingToUndo =
+        "This subscription has no cancellation to undo, or its period has already ended.";
+
+    /// <summary>A charge of an open bill may have been taken: the cancellation waits for it (FR-GW-16).</summary>
+    public const string PaymentSettling =
+        "A payment of this subscription is being confirmed. Try again in a few minutes.";
+
     /// <summary>UC-28 step 1: the prices a customer may choose from.</summary>
     public const string PricesRetrieved = "Prices retrieved.";
 
@@ -66,6 +87,12 @@ public static class SubscriptionChangeMessages
         [CouponSet] = 200,
         [CouponRemoved] = 200,
         [PricesRetrieved] = 200,
+        [CancelsAtPeriodEnd] = 200,
+        [CanceledNow] = 200,
+        [CancellationUndone] = 200,
+        [AlreadyCanceled] = 409,
+        [NothingToUndo] = 409,
+        [PaymentSettling] = 409,
         [SubscriptionNotFound] = 404,
         [NothingToChange] = 400,
         [QuantityInvalid] = 400,

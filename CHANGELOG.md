@@ -204,6 +204,14 @@ All notable changes to this project are documented here. The format follows
   applies the change then. A coupon set applies from the next bill, replacing any other. Change bills record the terms
   they pay for (`bill.change_price_id`, `change_quantity`, `change_starts_period`), and a subscription has one open
   change bill at most. Events now carry `scheduledPriceId` whenever a change is scheduled.
+- Cancelling a subscription, and undoing it (UC-29, moneta-docs#30): `POST
+  /api/customer-area/subscriptions/{id}/cancel`, `POST /api/v1/subscriptions/{id}/cancel` (with an `Idempotency-Key`)
+  and `POST /api/sellers/{sellerId}/subscriptions/{id}/cancel` (Owner or Admin) take `timing`, `AtPeriodEnd` by default
+  or `Immediately`. At the period end the subscription keeps its access and the renewal job ends it; at once its open
+  bills are voided, the app gets `subscription.canceled` and the customer an email. A suspended subscription is canceled
+  at once whoever asks, a canceled one is refused with `409`, and one whose payment is being confirmed is answered `409`
+  until it settles. The matching `.../uncancel` endpoints undo a cancellation at the end of the period until the period
+  ends.
 
 ### Removed
 

@@ -13,6 +13,7 @@ using ArturRios.Util.WebApi.AspNetCore;
 using ArturRios.Util.WebApi.Security.Attributes;
 using ArturRios.Util.WebApi.Security.Extensions;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace ArturRios.Moneta.WebApi.Controllers;
 
@@ -88,6 +89,45 @@ public class CustomerAreaRecordsController(QueryMediator queryMediator, CommandM
                 SubscriptionChangeCommandOutput>(command))
             .ToActionResult(statusMap: SubscriptionChangeMessages.StatusCodes);
     }
+
+    /// <summary>
+    ///     Cancels a subscription at the end of its period, the default (<c>timing</c> <c>AtPeriodEnd</c>, or no body),
+    ///     or at once (<c>Immediately</c>); a suspended one is canceled at once. 404 for another customer's
+    ///     subscription; 409 for one already canceled, or one whose payment is being confirmed (UC-29).
+    /// </summary>
+    [HttpPost("subscriptions/{id:guid}/cancel")]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<DataOutput<SubscriptionChangeCommandOutput?>>> Cancel(Guid id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CancelCustomerSubscriptionCommand? command)
+    {
+        command ??= new CancelCustomerSubscriptionCommand();
+        command.SubscriptionId = id;
+        command.CustomerId = Caller.CustomerId!.Value;
+
+        return (await commandMediator.ExecuteCommandAsync<CancelCustomerSubscriptionCommand,
+                SubscriptionChangeCommandOutput>(command))
+            .ToActionResult(statusMap: SubscriptionChangeMessages.StatusCodes);
+    }
+
+    /// <summary>
+    ///     Undoes a cancellation at the end of the period, until the period ends. 404 for another customer's
+    ///     subscription; 409 when there is none to undo, or the subscription is canceled (UC-29 step 5).
+    /// </summary>
+    [HttpPost("subscriptions/{id:guid}/uncancel")]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<DataOutput<SubscriptionChangeCommandOutput?>>> Uncancel(Guid id) =>
+        (await commandMediator.ExecuteCommandAsync<UncancelCustomerSubscriptionCommand,
+            SubscriptionChangeCommandOutput>(new UncancelCustomerSubscriptionCommand
+            {
+                SubscriptionId = id,
+                CustomerId = Caller.CustomerId!.Value
+            })).ToActionResult(statusMap: SubscriptionChangeMessages.StatusCodes);
 
     /// <summary>The customer's name, email, billing country and CPF or CNPJ.</summary>
     [HttpGet("details")]

@@ -183,6 +183,21 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<ChangeSellerSubscriptionCommand, SubscriptionChangeCommandOutput>,
             ChangeSellerSubscriptionCommandHandler>();
 
+        // UC-29.
+        services.AddScoped<SubscriptionCancellations>();
+        services.AddScoped<ICommandHandlerAsync<CancelCustomerSubscriptionCommand, SubscriptionChangeCommandOutput>,
+            CancelCustomerSubscriptionCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<UncancelCustomerSubscriptionCommand, SubscriptionChangeCommandOutput>,
+            UncancelCustomerSubscriptionCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<CancelAppSubscriptionCommand, SubscriptionChangeCommandOutput>,
+            CancelAppSubscriptionCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<UncancelAppSubscriptionCommand, SubscriptionChangeCommandOutput>,
+            UncancelAppSubscriptionCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<CancelSellerSubscriptionCommand, SubscriptionChangeCommandOutput>,
+            CancelSellerSubscriptionCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<UncancelSellerSubscriptionCommand, SubscriptionChangeCommandOutput>,
+            UncancelSellerSubscriptionCommandHandler>();
+
         // UC-39.
         services.AddScoped<IValidator<UpdateCustomerDetailsCommand>, UpdateCustomerDetailsCommandValidator>();
         services.AddScoped<ICommandHandlerAsync<UpdateCustomerDetailsCommand, CustomerDetailsCommandOutput>,
