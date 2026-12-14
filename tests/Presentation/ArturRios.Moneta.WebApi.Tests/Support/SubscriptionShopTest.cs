@@ -27,6 +27,31 @@ public abstract class SubscriptionShopTest(FunctionalFixture fixture) : Function
 
     protected sealed record Shop(Subscription Subscription, Seller Seller, string Key, Price Higher, Price Cheaper);
 
+    /// <summary>The fake company behind every shop's card account.</summary>
+    protected FakePaymentGateway Company => (FakePaymentGateway)_fake.Create(new Dictionary<string, string>
+    {
+        [FakePaymentGatewayFactory.AccountField] = _account
+    }).Value!;
+
+    /// <summary>Posts the company's <paramref name="notification" /> to the shop's card account webhook.</summary>
+    protected async Task<HttpResponseMessage> NotifyAsync(WebApiHost<Program> server, Shop shop,
+        GatewayNotification notification)
+    {
+        var account = await QueryDatabaseAsync(server, context => context.PaymentAccounts.AsNoTracking()
+            .SingleAsync(x => x.SellerId == shop.Seller.Id, Token));
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/webhooks/fake/{account.PublicId}")
+        {
+            Content = new StringContent(notification.Body, System.Text.Encoding.UTF8, "application/json")
+        };
+
+        foreach (var (name, value) in notification.Headers)
+        {
+            request.Headers.TryAddWithoutValidation(name, value);
+        }
+
+        return await server.Client.SendAsync(request, Token);
+    }
+
     protected WebApiHost<Program> Server() => StartServer(options => options.ConfigureServices = services =>
     {
         services.RemoveAll<IPaymentGatewayFactory>();

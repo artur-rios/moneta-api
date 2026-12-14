@@ -122,6 +122,16 @@ public sealed class MethodRemovals(
                 return EventApplication.Applied;
         }
 
+        return await MarkUnusableAsync(method, cancellationToken);
+    }
+
+    /// <summary>
+    ///     AF-01 (FR-PM-09): the company no longer charges a usable method. It becomes unusable and its subscriptions
+    ///     move, as step 3 moves them; also when the company no longer holds a card it reports updated (UC-31 AF-11).
+    /// </summary>
+    /// <returns>Applied, or Later when the change could not be saved.</returns>
+    public async Task<EventApplication> MarkUnusableAsync(PaymentMethod method, CancellationToken cancellationToken)
+    {
         var users = await UsersAsync(method, cancellationToken);
         method.MarkUnusable();
 
