@@ -79,6 +79,11 @@ internal static class BillingDbMap
         bill.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.BillId).OnDelete(DeleteBehavior.Cascade);
         bill.ToTable(table => table.HasCheckConstraint("ck_bill_total_not_negative", "total >= 0"));
 
+        bill.Property(x => x.Attempts).IsRequired();
+
+        // UC-27: the retries due.
+        bill.HasIndex(x => x.NextRetryAt).HasFilter("next_retry_at IS NOT NULL");
+
         // A subscription's bills, of every reason (the unique index below covers renewals only).
         bill.HasIndex(x => x.SubscriptionId);
 
@@ -119,6 +124,11 @@ internal static class BillingDbMap
             .OnDelete(DeleteBehavior.Restrict);
 
         // FR-GW-13 and the company's notifications: one payment per company reference in an account.
+        payment.HasIndex(x => x.BillId);
+
+        // UC-27: two scheduler instances never charge one card twice in the same attempt at a bill.
+        payment.HasIndex(x => new { x.BillId, x.Attempt, x.PaymentMethodId }).IsUnique()
+            .HasFilter("payment_method_id IS NOT NULL");
         payment.HasIndex(x => new { x.PaymentAccountId, x.CompanyReference }).IsUnique()
             .HasFilter("company_reference IS NOT NULL");
     }

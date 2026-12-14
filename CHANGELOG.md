@@ -163,6 +163,14 @@ All notable changes to this project are documented here. The format follows
   (`subscription.canceled`). A suspended seller's subscriptions wait for the seller's reactivation. New columns
   `subscription.renewal_reminded_for` and `subscription.trial_ending_announced_at`, and one renewal bill per
   subscription and period.
+- Retries, suspension and the end of an unpaid subscription (UC-27, moneta-docs#28): `renew-subscriptions` retries a
+  failed renewal 1, 3 and 7 days after the first failure, on the default card and then the backup; a retry that pays
+  makes the subscription Active again (`subscription.reactivated`). A bill still unpaid 14 days after its due date
+  suspends the subscription (`subscription.suspended`, no access) and emails the customer the pay link; at the end of
+  the seller's suspension period the subscription is canceled and its open bills voided (`subscription.canceled`). A
+  charge whose outcome is unknown holds the next retry and the cancellation until it settles; a suspended subscription
+  whose charge is then paid starts a new period on the day of payment. Nothing runs for a suspended seller. New columns
+  `bill.attempts` and `bill.next_retry_at`, and one payment per bill, attempt and card.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 
