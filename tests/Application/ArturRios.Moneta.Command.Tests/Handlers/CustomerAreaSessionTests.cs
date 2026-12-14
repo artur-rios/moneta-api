@@ -28,6 +28,7 @@ public class CustomerAreaSessionTests
     private readonly FakeSessions _sessions = new();
     private readonly AsyncFakeRepository<OutgoingEmail, long> _emails = new();
     private readonly RecordingOutbox _outbox = new();
+    private readonly RecordingDispatcher _dispatcher = new();
     private readonly FakeLimiter _limiter = new();
     private readonly CustomerSessionLimits _limits = new(TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30));
     private readonly Seller _seller;
@@ -258,7 +259,7 @@ public class CustomerAreaSessionTests
 
     // UC-38.
 
-    private RequestSessionLinkCommandHandler Request() => new(_customers, _links, _emails, _outbox,
+    private RequestSessionLinkCommandHandler Request() => new(_customers, _links, _emails, _outbox, _dispatcher,
         new RequestSessionLinkCommandValidator(), _limiter, new TestLinks(), _limits, new TestTransactions(), _clock);
 
     private RequestSessionLinkCommand Requested(string email = "ada@example.com", Guid? sellerId = null) =>
@@ -283,7 +284,9 @@ public class CustomerAreaSessionTests
         Assert.EndsWith($"?seller={_seller.PublicId}", url);
         Assert.Contains("15 minutos", email.Body);
         Assert.Single(_emails.Query());
-        Assert.Single(_outbox.Tried);
+        // Hermes is not called before the answer, so a customer's answer takes no longer than a stranger's (AF-01).
+        Assert.Empty(_outbox.Tried);
+        Assert.Same(Assert.Single(_emails.Query()), Assert.Single(_dispatcher.Dispatched));
         Assert.Equal([("customer-link", " ADA@Example.com ")], _limiter.Acquired);
     }
 
@@ -331,6 +334,7 @@ public class CustomerAreaSessionTests
         Assert.Equal([CustomerAreaMessages.LinkRequested], unknownSeller.Messages);
         Assert.Empty(_outbox.Queued);
         Assert.Empty(_links.Query());
+        Assert.Empty(_dispatcher.Dispatched);
     }
 
     [UnitTheory]

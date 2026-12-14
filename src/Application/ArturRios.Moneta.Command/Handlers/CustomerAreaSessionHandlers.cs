@@ -123,15 +123,17 @@ public class OpenCustomerSessionCommandHandler(
 
 /// <summary>
 ///     UC-38 steps 1 to 3 (FR-CA-02): a customer asks the seller's customer area for a sign-in link with their email. The
-///     answer is the same whether or not the email is a customer's (AF-01); a customer's link is emailed through Hermes,
-///     saved with the link it carries, encrypted as every queued email is, and retried should Hermes not take it
-///     (FR-EM-10). Each email has its own budget of requests, as each address has (NFR-11).
+///     answer is the same whether or not the email is a customer's (AF-01), and comes as soon: a customer's link is
+///     saved with its email, encrypted as every queued email is, and handed to Hermes in the background once the answer
+///     is on its way, then retried should Hermes not take it (FR-EM-10). Each email has its own budget of requests, as
+///     each address has (NFR-11).
 /// </summary>
 public class RequestSessionLinkCommandHandler(
     IAsyncReadOnlyRepository<Customer, long> customers,
     IAsyncRepository<SessionLink, long> links,
     IAsyncRepository<OutgoingEmail, long> emails,
     IEmailOutbox outbox,
+    IEmailDispatcher dispatcher,
     IValidator<RequestSessionLinkCommand> validator,
     ITargetRateLimiter limiter,
     IUiLinks uiLinks,
@@ -173,7 +175,7 @@ public class RequestSessionLinkCommandHandler(
         return output.WithMessage(CustomerAreaMessages.LinkRequested);
     }
 
-    /// <summary>Step 3: the link and its email, saved together, then handed to Hermes.</summary>
+    /// <summary>Step 3: the link and its email, saved together, then handed to Hermes without waiting for it (AF-01).</summary>
     private async Task SendAsync(Customer customer, CancellationToken cancellationToken)
     {
         var (link, token) = SessionLink.Create(customer, null, limits.LinkLifetime, clock.GetUtcNow());
@@ -186,7 +188,7 @@ public class RequestSessionLinkCommandHandler(
 
         if (saved)
         {
-            await outbox.TrySendAsync(email, CancellationToken.None);
+            dispatcher.Dispatch(email);
         }
     }
 }
