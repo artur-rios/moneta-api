@@ -171,6 +171,14 @@ All notable changes to this project are documented here. The format follows
   charge whose outcome is unknown holds the next retry and the cancellation until it settles; a suspended subscription
   whose charge is then paid starts a new period on the day of payment. Nothing runs for a suspended seller. New columns
   `bill.attempts` and `bill.next_retry_at`, and one payment per bill, attempt and card.
+- Opening the customer area from an app (UC-37, moneta-docs#34): `POST /api/v1/customers/{id}/session-links` with an
+  optional `returnUrl` answers `201` with a link (`url`, `expiresAt`) to the UI's `/customer-area/link/<token>` that
+  works once, within `MONETA_CUSTOMER_LINK_MINUTES` (15); only the token's SHA-256 is stored, so the request is not
+  idempotent. `POST /api/customer-area/sessions`, anonymous and rate-limited, opens the customer's session from the
+  token, once even for two requests at once, and answers `410` for a used, expired or unknown link alike. The session
+  token is a JWT Moneta signs with `MONETA_CUSTOMER_SESSION_SIGNING_KEY` (the previous key accepted during a
+  rotation), bound to its session by its hash; a session idle for `MONETA_CUSTOMER_SESSION_IDLE_MINUTES` (30) ends.
+  New tables `session_link` and `customer_session`.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 

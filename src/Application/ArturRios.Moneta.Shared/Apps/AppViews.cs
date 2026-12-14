@@ -152,3 +152,6 @@ public sealed record AppPaymentView(
         payment.Amount, payment.Bill.Currency, payment.State, payment.FailureKind, payment.FailureReason,
         payment.Attempt, payment.CreatedAt, payment.SettledAt);
 }
+
+/// <summary>§5.11's Session link: the address that opens the customer's area once, and when it stops working (FR-CA-01).</summary>
+public sealed record AppSessionLinkView(Uri Url, DateTimeOffset ExpiresAt);

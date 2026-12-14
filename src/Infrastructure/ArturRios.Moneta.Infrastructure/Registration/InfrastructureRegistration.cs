@@ -2,6 +2,7 @@ using ArturRios.Billing.Stripe.Gateway;
 using ArturRios.Jwt;
 using ArturRios.Moneta.Infrastructure.Apps;
 using ArturRios.Moneta.Infrastructure.Configuration;
+using ArturRios.Moneta.Infrastructure.Customers;
 using ArturRios.Moneta.Infrastructure.Data;
 using ArturRios.Moneta.Infrastructure.Email;
 using ArturRios.Moneta.Infrastructure.Health;
@@ -14,6 +15,7 @@ using ArturRios.Moneta.Infrastructure.Scheduling;
 using ArturRios.Moneta.Infrastructure.Secrets;
 using ArturRios.Moneta.Infrastructure.Sellers;
 using ArturRios.Moneta.Shared.Apps;
+using ArturRios.Moneta.Shared.Customers;
 using ArturRios.Moneta.Shared.Data;
 using ArturRios.Moneta.Shared.Email;
 using ArturRios.Moneta.Shared.Health;
@@ -72,6 +74,13 @@ public static class InfrastructureRegistration
         services.AddSingleton<HeimdallJwks>();
         services.AddSingleton<IHeimdallTokenReader, HeimdallTokenReader>();
         services.AddSingleton(settings.CustomerSessions);
+
+        // UC-37: customer sessions, opened once from a session link, held by Moneta's signed tokens.
+        services.AddSingleton(new CustomerSessionLimits(settings.CustomerSessions.LinkLifetime,
+            settings.CustomerSessions.IdleTimeout));
+        services.AddSingleton<CustomerSessionTokens>();
+        services.AddScoped<ICustomerSessions, CustomerSessions>();
+        services.AddScoped<ICustomerSessionResolver, CustomerSessionResolver>();
 
         services.AddHttpClient<IHermesClient, HermesClient>(client =>
             {

@@ -65,6 +65,10 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
 
     public DbSet<CompanyNotification> CompanyNotifications => Set<CompanyNotification>();
 
+    public DbSet<SessionLink> SessionLinks => Set<SessionLink>();
+
+    public DbSet<CustomerSession> CustomerSessions => Set<CustomerSession>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.UseSnakeCaseNamingConvention();
 
@@ -98,5 +102,7 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
         modelBuilder.Entity<BillLine>().Configure();
         modelBuilder.Entity<Payment>().Configure();
         modelBuilder.Entity<CompanyNotification>().Configure();
+        modelBuilder.Entity<SessionLink>().Configure();
+        modelBuilder.Entity<CustomerSession>().Configure();
     }
 }
