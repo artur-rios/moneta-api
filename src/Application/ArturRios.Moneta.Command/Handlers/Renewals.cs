@@ -1,0 +1,509 @@
+using System.Linq.Expressions;
+using ArturRios.Billing.Gateway;
+using ArturRios.Data.Relational.Core.Interfaces;
+using ArturRios.Moneta.Command.Emails;
+using ArturRios.Moneta.Domain.Entities;
+using ArturRios.Moneta.Domain.Enums;
+using ArturRios.Moneta.Shared.Apps;
+using ArturRios.Moneta.Shared.Data;
+using ArturRios.Moneta.Shared.Email;
+using ArturRios.Moneta.Shared.Links;
+using ArturRios.Moneta.Shared.Payments;
+using Microsoft.EntityFrameworkCore;
+
+namespace ArturRios.Moneta.Command.Handlers;
+
+/// <summary>
+///     UC-26: a subscription's next period is billed and charged without anyone acting. The default method is charged,
+///     then the backup at once (FR-SB-04), each only through the account that saved it (FR-PM-06), each payment written
+///     with its own idempotency key before its company is called (FR-GW-06). A charge whose outcome is unknown holds
+///     the bill until it is settled (FR-GW-16); a bill no method pays makes the subscription PastDue (AF-01, AF-07).
+/// </summary>
+public sealed class Renewals(
+    IAsyncRepository<Subscription, long> subscriptions,
+    IAsyncRepository<Bill, long> bills,
+    IAsyncRepository<Payment, long> payments,
+    IAsyncRepository<OutgoingEmail, long> emails,
+    IPaymentGateways gateways,
+    IEventRecorder events,
+    IEmailOutbox outbox,
+    IUiLinks links,
+    ITransactions transactions,
+    TimeProvider clock)
+{
+    /// <summary>The reason a payment fails when only the customer could have authenticated it.</summary>
+    public const string NeedsCustomerReason = "needs_customer";
+
+    /// <summary>Up to <paramref name="count" /> subscriptions of active sellers <paramref name="where" /> matches, oldest first.</summary>
+    public Task<List<Subscription>> ListAsync(Expression<Func<Subscription, bool>> where, int count,
+        CancellationToken cancellationToken) =>
+        Read().Where(x => x.Seller.State == SellerState.Active).Where(where).OrderBy(x => x.Id).Take(count)
+            .ToListAsync(cancellationToken);
+
+    /// <summary>
+    ///     Up to <paramref name="count" /> subscriptions due for renewal (UC-26 step 2) whose next period has no bill
+    ///     yet, of active sellers (AF-02).
+    /// </summary>
+    public Task<List<Subscription>> DueAsync(DateTimeOffset now, int count, CancellationToken cancellationToken)
+    {
+        var renewals = bills.Query().Where(x => x.Reason == BillReason.Renewal);
+
+        return ListAsync(x => (x.State == SubscriptionState.Trialing || x.State == SubscriptionState.Active) &&
+                              !x.CancelAtPeriodEnd && x.CurrentPeriodEnd <= now &&
+                              !renewals.Any(bill => bill.Subscription!.Id == x.Id &&
+                                                    bill.PeriodStart == x.CurrentPeriodEnd),
+            count, cancellationToken);
+    }
+
+    /// <summary>
+    ///     UC-26 steps 2 and 3: bills the next period, then charges it. Of two instances reaching the subscription, only
+    ///     the one whose bill is saved charges it (AF-09).
+    /// </summary>
+    /// <returns><see langword="false" /> when it was not due, or another instance billed it.</returns>
+    public async Task<bool> RenewAsync(Subscription subscription, CancellationToken cancellationToken)
+    {
+        if (!subscription.DueForRenewal(clock.GetUtcNow()))
+        {
+            return false;
+        }
+
+        var bill = subscription.BillNextPeriod();
+        var billed = await transactions.RunAsync(async () =>
+            (await bills.CreateAsync(bill, CancellationToken.None)).Success &&
+            (await subscriptions.UpdateAsync(subscription, CancellationToken.None)).Success, cancellationToken);
+
+        if (billed)
+        {
+            await AdvanceAsync(bill, attempt: 1, cancellationToken);
+        }
+
+        return billed;
+    }
+
+    /// <summary>
+    ///     Charges an open bill on the next method of this attempt not yet tried, the default then the backup, until one
+    ///     pays it, one's outcome is pending, or none is left: then the renewal fails (AF-01). Nothing is charged while a
+    ///     payment's outcome is unknown (AF-03).
+    /// </summary>
+    /// <param name="bill">With its subscription, its methods and their accounts loaded.</param>
+    /// <param name="attempt">1 for the renewal, then each retry's number (FR-SB-11).</param>
+    public async Task AdvanceAsync(Bill bill, int attempt, CancellationToken cancellationToken)
+    {
+        var subscription = bill.Subscription!;
+        var billId = bill.Id;
+        var made = await payments.Query().Include(x => x.PaymentMethod).Where(x => x.Bill.Id == billId)
+            .ToListAsync(cancellationToken);
+
+        if (bill.State != BillState.Open || made.Any(x => x.State == PaymentState.Pending))
+        {
+            return;
+        }
+
+        if (bill.Total == 0)
+        {
+            await PaidAsync(bill, null, null);
+
+            return;
+        }
+
+        var tried = made.Where(x => x.Attempt == attempt).Select(x => x.PaymentMethod?.Id ?? x.PaymentMethodId)
+            .ToHashSet();
+        var methods = new[] { subscription.DefaultMethod, subscription.BackupMethod }
+            .OfType<PaymentMethod>().Where(x => x.Usable && !tried.Contains(x.Id)).DistinctBy(x => x.Id);
+
+        foreach (var method in methods)
+        {
+            switch (await ChargeAsync(bill, method, attempt))
+            {
+                case Charged.Paid or Charged.Waiting:
+                    return;
+            }
+        }
+
+        if (subscription.State != SubscriptionState.PastDue)
+        {
+            await FailAsync(bill);
+        }
+    }
+
+    private enum Charged
+    {
+        Paid,
+        Waiting,
+        Failed
+    }
+
+    private async Task<Charged> ChargeAsync(Bill bill, PaymentMethod method, int attempt)
+    {
+        var payment = Payment.Charge(bill, method, attempt, clock.GetUtcNow());
+
+        if (!(await payments.CreateAsync(payment, CancellationToken.None)).Success)
+        {
+            return Charged.Waiting;
+        }
+
+        if (gateways.Gateway(method.PaymentAccount) is not { } gateway)
+        {
+            await DeclineAsync(payment, PaymentFailureKind.CompanyFailure, null, null);
+
+            return Charged.Failed;
+        }
+
+        // From here the company may act: the charge is seen through even if the scheduler stops.
+        var result = await gateway.ChargeSavedMethodAsync(new SavedMethodCharge
+        {
+            MethodToken = method.Token,
+            CustomerToken = method.CompanyCustomerToken,
+            Amount = new Money(bill.Total, bill.Currency),
+            Reference = payment.PublicId.ToString(),
+            IdempotencyKey = payment.IdempotencyKey.ToString()
+        }, CancellationToken.None);
+
+        switch (result.Outcome)
+        {
+            case GatewayOutcomes.Succeeded when result.Value!.State == GatewayPaymentStates.Succeeded:
+                await PaidAsync(bill, payment, result.Value.PaymentId);
+
+                return Charged.Paid;
+
+            // Settled later by the company's notification or the settle job.
+            case GatewayOutcomes.Succeeded when result.Value!.State == GatewayPaymentStates.Pending:
+                payment.Reference(result.Value.PaymentId);
+                await payments.UpdateAsync(payment, CancellationToken.None);
+
+                return Charged.Waiting;
+
+            case GatewayOutcomes.Succeeded:
+                await DeclineAsync(payment, PaymentFailureKind.Decline, null, result.Value!.PaymentId);
+
+                return Charged.Failed;
+
+            // The issuer asks for a step the absent customer cannot take: they pay the bill themselves.
+            case GatewayOutcomes.NeedsCustomer:
+                await DeclineAsync(payment, PaymentFailureKind.Decline, NeedsCustomerReason, result.Value?.PaymentId);
+
+                return Charged.Failed;
+
+            case GatewayOutcomes.Declined:
+                await DeclineAsync(payment, PaymentFailureKind.Decline, result.Code, null);
+
+                return Charged.Failed;
+
+            // AF-03: the company may have charged it; nothing else is charged until that is settled (FR-GW-16).
+            case GatewayOutcomes.Unavailable when result.OutcomeUnknown:
+                return Charged.Waiting;
+
+            default:
+                await DeclineAsync(payment, PaymentFailureKind.CompanyFailure, null, null);
+
+                return Charged.Failed;
+        }
+    }
+
+    /// <summary>A payment failed: a decline or a company failure (FR-GW-14), and the app is told.</summary>
+    private Task DeclineAsync(Payment payment, PaymentFailureKind kind, string? reason, string? companyReference) =>
+        transactions.RunAsync(async () =>
+        {
+            payment.Fail(kind, reason, companyReference, clock.GetUtcNow());
+            await events.RecordAsync(payment.Bill.Seller, EventTypes.PaymentFailed, AppPaymentView.From(payment),
+                CancellationToken.None);
+
+            return (await payments.UpdateAsync(payment, CancellationToken.None)).Success;
+        }, CancellationToken.None);
+
+    /// <summary>
+    ///     Step 7: the bill is paid and the subscription is Active in its new period; a PastDue one is reactivated. The
+    ///     app is told, and every subscription sent says whether it gives access (FR-EV-13).
+    /// </summary>
+    private async Task PaidAsync(Bill bill, Payment? payment, string? companyReference)
+    {
+        var now = clock.GetUtcNow();
+        var subscription = bill.Subscription!;
+        var seller = bill.Seller;
+
+        await transactions.RunAsync(async () =>
+        {
+            var overdue = subscription.State is SubscriptionState.PastDue or SubscriptionState.Suspended;
+
+            bill.MarkPaid(now);
+            payment?.Succeed(companyReference, now);
+            subscription.Renewed(bill);
+
+            await events.RecordAsync(seller, EventTypes.BillPaid, AppBillView.From(bill), CancellationToken.None);
+            await events.RecordAsync(seller, EventTypes.SubscriptionRenewed, AppSubscriptionView.From(subscription),
+                CancellationToken.None);
+
+            if (overdue)
+            {
+                await events.RecordAsync(seller, EventTypes.SubscriptionReactivated,
+                    AppSubscriptionView.From(subscription), CancellationToken.None);
+            }
+
+            return (payment is null || (await payments.UpdateAsync(payment, CancellationToken.None)).Success) &&
+                   (await bills.UpdateAsync(bill, CancellationToken.None)).Success &&
+                   (await subscriptions.UpdateAsync(subscription, CancellationToken.None)).Success;
+        }, CancellationToken.None);
+    }
+
+    /// <summary>
+    ///     AF-01, AF-07 (FR-SB-10, FR-EM-07): no method paid the bill. The subscription is PastDue in the period it owes,
+    ///     the app is told, and the customer gets the bill's pay link.
+    /// </summary>
+    private async Task FailAsync(Bill bill)
+    {
+        var subscription = bill.Subscription!;
+        var email = bill.Customer.Email is null
+            ? null
+            : outbox.Queue(SubscriptionEmails.PaymentDue(bill, links.Bill(bill.PublicId)));
+
+        var failed = await transactions.RunAsync(async () =>
+        {
+            subscription.FallPastDue(bill);
+            await events.RecordAsync(bill.Seller, EventTypes.SubscriptionPastDue,
+                AppSubscriptionView.From(subscription), CancellationToken.None);
+
+            return (email is null || (await emails.CreateAsync(email, CancellationToken.None)).Success) &&
+                   (await subscriptions.UpdateAsync(subscription, CancellationToken.None)).Success;
+        }, CancellationToken.None);
+
+        if (failed && email is not null)
+        {
+            await outbox.TrySendAsync(email, CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    ///     Up to <paramref name="count" /> subscription bills' payments still pending that started before
+    ///     <paramref name="startedBefore" />, oldest first: their outcome is asked of the company (FR-GW-16).
+    /// </summary>
+    public Task<List<Payment>> PendingAsync(DateTimeOffset startedBefore, int count,
+        CancellationToken cancellationToken) =>
+        ReadPayments()
+            .Where(x => x.State == PaymentState.Pending && x.CreatedAt <= startedBefore &&
+                        x.Bill.Reason == BillReason.Renewal)
+            .OrderBy(x => x.Id).Take(count).ToListAsync(cancellationToken);
+
+    /// <summary>
+    ///     AF-03 (FR-GW-16): a pending payment is settled by what its company holds: by its id once the company gave
+    ///     one, or under its reference.
+    /// </summary>
+    /// <returns><see langword="false" /> when the company could not be asked; the next pass asks again.</returns>
+    public async Task<bool> SettleAsync(Payment payment, CancellationToken cancellationToken)
+    {
+        if (payment.State != PaymentState.Pending || payment.PaymentAccount is not { } account ||
+            gateways.Gateway(account) is not { } gateway)
+        {
+            return payment.State != PaymentState.Pending;
+        }
+
+        GatewayPayment? found;
+
+        if (payment.CompanyReference is { } id)
+        {
+            var read = await gateway.GetPaymentAsync(id, CancellationToken.None);
+
+            if (read.Outcome == GatewayOutcomes.Unavailable)
+            {
+                return false;
+            }
+
+            found = read.Value;
+        }
+        else
+        {
+            var search = await gateway.FindPaymentAsync(payment.PublicId.ToString(), CancellationToken.None);
+
+            if (search.Outcome != GatewayOutcomes.Succeeded)
+            {
+                return false;
+            }
+
+            found = search.Value;
+        }
+
+        await ApplyAsync(payment, found?.State, found?.PaymentId, cancellationToken);
+
+        return true;
+    }
+
+    /// <summary>
+    ///     FR-GW-13, FR-GW-16: a verified company event about a subscription bill's pending payment.
+    /// </summary>
+    /// <returns><see langword="null" /> when it names no such payment: a checkout's, or one already settled.</returns>
+    public async Task<EventApplication?> ApplyAsync(PaymentAccount account, GatewayEvent @event,
+        CancellationToken cancellationToken)
+    {
+        if (@event.Type is not (GatewayEventTypes.PaymentSucceeded or GatewayEventTypes.PaymentFailed
+            or GatewayEventTypes.PaymentNeedsCustomer))
+        {
+            return null;
+        }
+
+        var reference = Guid.TryParse(@event.Reference, out var parsed) ? parsed : (Guid?)null;
+        var accountId = account.Id;
+        var payment = await ReadPayments()
+            .FirstOrDefaultAsync(x => x.PaymentAccount!.Id == accountId && x.State == PaymentState.Pending &&
+                                      x.Bill.Reason == BillReason.Renewal &&
+                                      (x.CompanyReference == @event.ObjectId || x.PublicId == reference),
+                cancellationToken);
+
+        if (payment is null)
+        {
+            return null;
+        }
+
+        await ApplyAsync(payment, @event.Type switch
+        {
+            GatewayEventTypes.PaymentSucceeded => GatewayPaymentStates.Succeeded,
+            GatewayEventTypes.PaymentFailed => GatewayPaymentStates.Failed,
+            _ => GatewayPaymentStates.NeedsCustomer
+        }, @event.ObjectId, cancellationToken);
+
+        return EventApplication.Applied;
+    }
+
+    /// <summary>
+    ///     A pending payment's outcome, once known: none found means the company never took it, a company failure; a
+    ///     failure lets the next method be charged.
+    /// </summary>
+    private async Task ApplyAsync(Payment payment, GatewayPaymentStates? state, string? companyReference,
+        CancellationToken cancellationToken)
+    {
+        switch (state)
+        {
+            case GatewayPaymentStates.Succeeded:
+                await PaidAsync(payment.Bill, payment, companyReference);
+
+                return;
+
+            case GatewayPaymentStates.Pending:
+                payment.Reference(companyReference);
+                await payments.UpdateAsync(payment, CancellationToken.None);
+
+                return;
+
+            case null:
+                await DeclineAsync(payment, PaymentFailureKind.CompanyFailure, null, null);
+                break;
+
+            case GatewayPaymentStates.NeedsCustomer:
+                await DeclineAsync(payment, PaymentFailureKind.Decline, NeedsCustomerReason, companyReference);
+                break;
+
+            default:
+                await DeclineAsync(payment, PaymentFailureKind.Decline, null, companyReference);
+                break;
+        }
+
+        await AdvanceAsync(payment.Bill, payment.Attempt, cancellationToken);
+    }
+
+    /// <summary>UC-26 AF-04: canceled at the end of its period, its open bills voided; the app and the customer are told.</summary>
+    public async Task EndAsync(Subscription subscription, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+
+        if (!subscription.DueToEnd(now))
+        {
+            return;
+        }
+
+        var subscriptionId = subscription.Id;
+        var open = await bills.Query()
+            .Where(x => x.Subscription!.Id == subscriptionId && x.State == BillState.Open)
+            .ToListAsync(cancellationToken);
+        var email = subscription.Customer.Email is null ? null : outbox.Queue(SubscriptionEmails.Canceled(subscription));
+
+        var ended = await transactions.RunAsync(async () =>
+        {
+            subscription.EndAtPeriodEnd(now);
+
+            foreach (var bill in open)
+            {
+                bill.Void();
+
+                if (!(await bills.UpdateAsync(bill, CancellationToken.None)).Success)
+                {
+                    return false;
+                }
+            }
+
+            await events.RecordAsync(subscription.Seller, EventTypes.SubscriptionCanceled,
+                AppSubscriptionView.From(subscription), CancellationToken.None);
+
+            return (email is null || (await emails.CreateAsync(email, CancellationToken.None)).Success) &&
+                   (await subscriptions.UpdateAsync(subscription, CancellationToken.None)).Success;
+        }, CancellationToken.None);
+
+        if (ended && email is not null)
+        {
+            await outbox.TrySendAsync(email, CancellationToken.None);
+        }
+    }
+
+    /// <summary>FR-SB-08: the yearly renewal's reminder, seven days ahead, once.</summary>
+    public async Task RemindAsync(Subscription subscription, CancellationToken cancellationToken)
+    {
+        if (!subscription.DueForRenewalReminder(clock.GetUtcNow()) || subscription.NextTotal() is not { } total)
+        {
+            return;
+        }
+
+        subscription.RemindRenewal();
+        var email = subscription.Customer.Email is null
+            ? null
+            : outbox.Queue(SubscriptionEmails.RenewalReminder(subscription, total));
+
+        var reminded = await transactions.RunAsync(async () =>
+            (email is null || (await emails.CreateAsync(email, CancellationToken.None)).Success) &&
+            (await subscriptions.UpdateAsync(subscription, CancellationToken.None)).Success, cancellationToken);
+
+        if (reminded && email is not null)
+        {
+            await outbox.TrySendAsync(email, CancellationToken.None);
+        }
+    }
+
+    /// <summary>FR-SB-09: the <c>subscription.trial_ending</c> event, three days before the trial ends, once.</summary>
+    public async Task AnnounceTrialEndingAsync(Subscription subscription, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+
+        if (!subscription.DueForTrialEndingNotice(now))
+        {
+            return;
+        }
+
+        await transactions.RunAsync(async () =>
+        {
+            subscription.AnnounceTrialEnding(now);
+            await events.RecordAsync(subscription.Seller, EventTypes.SubscriptionTrialEnding,
+                AppSubscriptionView.From(subscription), CancellationToken.None);
+
+            return (await subscriptions.UpdateAsync(subscription, CancellationToken.None)).Success;
+        }, cancellationToken);
+    }
+
+    private IQueryable<Subscription> Read() => subscriptions.Query()
+        .Include(x => x.Seller)
+        .Include(x => x.Customer)
+        .Include(x => x.Price).ThenInclude(x => x.Product)
+        .Include(x => x.ScheduledPrice).ThenInclude(x => x!.Product)
+        .Include(x => x.Coupon)
+        .Include(x => x.DefaultMethod).ThenInclude(x => x!.PaymentAccount)
+        .Include(x => x.BackupMethod).ThenInclude(x => x!.PaymentAccount);
+
+    private IQueryable<Payment> ReadPayments() => payments.Query()
+        .Include(x => x.PaymentAccount)
+        .Include(x => x.PaymentMethod)
+        .Include(x => x.Bill).ThenInclude(x => x.Seller)
+        .Include(x => x.Bill).ThenInclude(x => x.Customer)
+        .Include(x => x.Bill).ThenInclude(x => x.Lines)
+        .Include(x => x.Bill).ThenInclude(x => x.Subscription!).ThenInclude(x => x.Price).ThenInclude(x => x.Product)
+        .Include(x => x.Bill).ThenInclude(x => x.Subscription!).ThenInclude(x => x.Customer)
+        .Include(x => x.Bill).ThenInclude(x => x.Subscription!).ThenInclude(x => x.Coupon)
+        .Include(x => x.Bill).ThenInclude(x => x.Subscription!).ThenInclude(x => x.DefaultMethod)
+        .ThenInclude(x => x!.PaymentAccount)
+        .Include(x => x.Bill).ThenInclude(x => x.Subscription!).ThenInclude(x => x.BackupMethod)
+        .ThenInclude(x => x!.PaymentAccount);
+}

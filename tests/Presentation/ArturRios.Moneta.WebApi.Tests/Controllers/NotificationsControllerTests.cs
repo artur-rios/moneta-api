@@ -215,7 +215,8 @@ public class NotificationsControllerTests(FunctionalFixture fixture) : Functiona
         // When
         await using (var scope = server.Services.CreateAsyncScope())
         {
-            await new SettlePaymentsJob(scope.ServiceProvider.GetRequiredService<CheckoutPayments>(), later,
+            await new SettlePaymentsJob(scope.ServiceProvider.GetRequiredService<CheckoutPayments>(),
+                scope.ServiceProvider.GetRequiredService<Renewals>(), later,
                 NullLogger<SettlePaymentsJob>.Instance).RunAsync(Token);
         }
 

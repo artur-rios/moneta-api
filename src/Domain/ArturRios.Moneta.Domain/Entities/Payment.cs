@@ -63,6 +63,23 @@ public class Payment : Entity<long>
         CreatedAt = now
     };
 
+    /// <summary>
+    ///     UC-26 step 3: a saved method charged for a bill, at the account that saved it (FR-PM-06), with a key of its
+    ///     own; <paramref name="attempt" /> counts the retries (FR-SB-11).
+    /// </summary>
+    public static Payment Charge(Bill bill, PaymentMethod method, int attempt, DateTimeOffset now) => new()
+    {
+        Bill = bill,
+        PaymentAccount = method.PaymentAccount,
+        PaymentMethod = method,
+        Method = PaymentKind.Card,
+        IdempotencyKey = Guid.NewGuid(),
+        Amount = bill.Total,
+        State = PaymentState.Pending,
+        Attempt = attempt,
+        CreatedAt = now
+    };
+
     /// <summary>The company's identifier, as soon as it is known, even before the payment settles.</summary>
     public void Reference(string? companyReference) => CompanyReference ??= companyReference;
 

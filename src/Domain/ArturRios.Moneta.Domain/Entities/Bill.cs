@@ -83,6 +83,37 @@ public class Bill : Entity<long>
         };
     }
 
+    /// <summary>
+    ///     UC-26 step 2: a subscription's next period, due when it starts: the price times the quantity and, while the
+    ///     coupon lasts, its discount.
+    /// </summary>
+    public static Bill ForRenewal(Subscription subscription, CheckoutTotals totals, Coupon? coupon,
+        DateTimeOffset periodStart, DateTimeOffset periodEnd)
+    {
+        List<BillLine> lines =
+            [new BillLine { Description = subscription.Price.Product.Name, Quantity = subscription.Quantity, Amount = totals.Subtotal }];
+
+        if (totals.Discount > 0)
+        {
+            lines.Add(new BillLine { Description = coupon!.Code, Quantity = 1, Amount = -totals.Discount });
+        }
+
+        return new Bill
+        {
+            Seller = subscription.Seller,
+            Customer = subscription.Customer,
+            Subscription = subscription,
+            Reason = BillReason.Renewal,
+            Currency = subscription.Currency,
+            Total = totals.Total,
+            DueAt = periodStart,
+            State = BillState.Open,
+            PeriodStart = periodStart,
+            PeriodEnd = periodEnd,
+            Lines = lines
+        };
+    }
+
     public void MarkPaid(DateTimeOffset now)
     {
         State = BillState.Paid;

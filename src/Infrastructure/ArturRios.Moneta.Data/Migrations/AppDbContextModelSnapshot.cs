@@ -166,6 +166,11 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.HasIndex("SubscriptionId")
                         .HasDatabaseName("ix_bill_subscription_id");
 
+                    b.HasIndex("SubscriptionId", "PeriodStart")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bill_subscription_id_period_start")
+                        .HasFilter("reason = 'Renewal'");
+
                     b.ToTable("bill", null, t =>
                         {
                             t.HasCheckConstraint("ck_bill_total_not_negative", "total >= 0");
@@ -1732,6 +1737,10 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("quantity");
 
+                    b.Property<DateTimeOffset?>("RenewalRemindedFor")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("renewal_reminded_for");
+
                     b.Property<long?>("ScheduledPriceId")
                         .HasColumnType("bigint")
                         .HasColumnName("scheduled_price_id");
@@ -1761,6 +1770,10 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.Property<DateTimeOffset?>("TrialEnd")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("trial_end");
+
+                    b.Property<DateTimeOffset?>("TrialEndingAnnouncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("trial_ending_announced_at");
 
                     b.HasKey("Id")
                         .HasName("pk_subscription");
@@ -2323,7 +2336,7 @@ namespace ArturRios.Moneta.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_subscription_price_price_id");
 
-                    b.HasOne("ArturRios.Moneta.Domain.Entities.Price", null)
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Price", "ScheduledPrice")
                         .WithMany()
                         .HasForeignKey("ScheduledPriceId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2347,6 +2360,8 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.Navigation("Integration");
 
                     b.Navigation("Price");
+
+                    b.Navigation("ScheduledPrice");
 
                     b.Navigation("Seller");
                 });

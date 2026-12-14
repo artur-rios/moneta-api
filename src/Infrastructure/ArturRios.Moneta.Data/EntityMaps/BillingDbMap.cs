@@ -52,7 +52,7 @@ internal static class BillingDbMap
             .OnDelete(DeleteBehavior.Restrict);
         subscription.HasOne(x => x.BackupMethod).WithMany().HasForeignKey(x => x.BackupMethodId)
             .OnDelete(DeleteBehavior.Restrict);
-        subscription.HasOne<Price>().WithMany().HasForeignKey(x => x.ScheduledPriceId)
+        subscription.HasOne(x => x.ScheduledPrice).WithMany().HasForeignKey(x => x.ScheduledPriceId)
             .OnDelete(DeleteBehavior.Restrict);
         subscription.HasOne(x => x.Integration).WithMany().HasForeignKey(x => x.IntegrationId)
             .OnDelete(DeleteBehavior.Restrict);
@@ -78,6 +78,13 @@ internal static class BillingDbMap
             .OnDelete(DeleteBehavior.Restrict);
         bill.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.BillId).OnDelete(DeleteBehavior.Cascade);
         bill.ToTable(table => table.HasCheckConstraint("ck_bill_total_not_negative", "total >= 0"));
+
+        // A subscription's bills, of every reason (the unique index below covers renewals only).
+        bill.HasIndex(x => x.SubscriptionId);
+
+        // UC-26 AF-09: one renewal bill per subscription and period, so two scheduler instances never both bill it.
+        bill.HasIndex(x => new { x.SubscriptionId, x.PeriodStart }).IsUnique()
+            .HasFilter("reason = 'Renewal'");
     }
 
     public static void Configure(this EntityTypeBuilder<BillLine> line)

@@ -8,4 +8,7 @@ public interface IUiLinks
 
     /// <summary>A checkout's page, where the customer pays (FR-CK-05, FR-AU-13).</summary>
     Uri Checkout(Guid checkoutId);
+
+    /// <summary>A bill's pay link, which opens that bill alone (FR-SB-17, §5.8).</summary>
+    Uri Bill(Guid billId);
 }

@@ -10,4 +10,7 @@ public sealed class UiLinks(PublicAddressSettings settings) : IUiLinks
 
     public Uri Checkout(Guid checkoutId) =>
         new(HeimdallSettings.WithTrailingSlash(settings.UiBaseUrl), $"checkout/{checkoutId}");
+
+    public Uri Bill(Guid billId) =>
+        new(HeimdallSettings.WithTrailingSlash(settings.UiBaseUrl), $"bills/{billId}");
 }

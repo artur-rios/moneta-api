@@ -152,6 +152,17 @@ All notable changes to this project are documented here. The format follows
   the company's signature under the account's webhook secret (`400` and nothing changed when it fails), and applies
   each event once, by the company's id for it: a payment or a saved card settles the checkout waiting for it, reading
   the confirmation back from the company. New table `company_notification`, and `checkout.failed_account_ids`.
+- Renewals (UC-26, moneta-docs#27): the new `renew-subscriptions` scheduler job bills each subscription's next period
+  when its period or trial ends, at the price and quantity scheduled for it and less the coupon while it lasts, and
+  charges the default card and then the backup at once, each at the account that saved it. A paid bill renews the
+  subscription (`bill.paid`, `subscription.renewed`); when no card pays it, each failed charge sends
+  `payment.failed`, the subscription becomes PastDue (`subscription.past_due`) and the customer is emailed the bill's
+  pay link. A charge whose outcome is unknown holds the bill until `settle-payments` or the company's notification
+  settles it. The job also sends `subscription.trial_ending` three days before a trial ends, emails a reminder seven
+  days before a yearly renewal, and ends the subscriptions set to cancel at their period's end
+  (`subscription.canceled`). A suspended seller's subscriptions wait for the seller's reactivation. New columns
+  `subscription.renewal_reminded_for` and `subscription.trial_ending_announced_at`, and one renewal bill per
+  subscription and period.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 

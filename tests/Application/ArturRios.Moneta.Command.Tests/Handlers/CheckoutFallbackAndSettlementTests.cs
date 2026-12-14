@@ -81,6 +81,9 @@ public class CheckoutFallbackAndSettlementTests
     private CheckoutPayments Payments() => new(Pages(), _checkouts, _customers, _methods, _subscriptions, _bills,
         _payments, _gateways, _events, new TestLinks(), new TestTransactions(), _clock);
 
+    private Renewals Renewals() => new(_subscriptions, _bills, _payments, new AsyncFakeRepository<OutgoingEmail, long>(),
+        _gateways, _events, new RecordingOutbox(), new TestLinks(), new TestTransactions(), _clock);
+
     private async Task<Checkout> OpenAsync(int? trial = null)
     {
         var product = Product.Create(_seller, "Pro", "The pro plan", ProductKind.Plan, _person, _clock.GetUtcNow());
@@ -113,11 +116,11 @@ public class CheckoutFallbackAndSettlementTests
     }
 
     private Task Settle() =>
-        new SettlePaymentsJob(Payments(), _clock, NullLogger<SettlePaymentsJob>.Instance).RunAsync(Ct);
+        new SettlePaymentsJob(Payments(), Renewals(), _clock, NullLogger<SettlePaymentsJob>.Instance).RunAsync(Ct);
 
     private Task<DataOutput<NotificationCommandOutput?>> Receive(PaymentAccount account,
         GatewayNotification notification, string? company = null) =>
-        new ReceiveNotificationCommandHandler(_accounts, _notifications, _gateways, Payments(), _clock,
+        new ReceiveNotificationCommandHandler(_accounts, _notifications, _gateways, Payments(), Renewals(), _clock,
                 NullLogger<ReceiveNotificationCommandHandler>.Instance)
             .HandleAsync(new ReceiveNotificationCommand
             {

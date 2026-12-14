@@ -62,7 +62,16 @@ public class Subscription : Entity<long>
 
     public long? ScheduledPriceId { get; private set; }
 
+    /// <summary>The price a decrease scheduled for the next renewal moves to (FR-SB-23).</summary>
+    public Price? ScheduledPrice { get; private set; }
+
     public int? ScheduledQuantity { get; private set; }
+
+    /// <summary>The period end a yearly renewal reminder was sent for (FR-SB-08), so it is sent once.</summary>
+    public DateTimeOffset? RenewalRemindedFor { get; private set; }
+
+    /// <summary>When the <c>subscription.trial_ending</c> event was created (FR-SB-09), so it is created once.</summary>
+    public DateTimeOffset? TrialEndingAnnouncedAt { get; private set; }
 
     public long IntegrationId { get; init; }
 
@@ -79,6 +88,130 @@ public class Subscription : Entity<long>
     /// <summary>The first paid period, starting <paramref name="now" />: a month or a year, a short month ending on its last day.</summary>
     public static (DateTimeOffset Start, DateTimeOffset End) FirstPeriod(Price price, DateTimeOffset now) =>
         (now, price.Interval == PriceInterval.Yearly ? now.AddYears(1) : now.AddMonths(1));
+
+    /// <summary>
+    ///     FR-SB-02: the end of a period starting <paramref name="start" />, a month or a year later on the start day,
+    ///     or on the last day of a month that lacks it, at the start's time of day.
+    /// </summary>
+    public static DateTimeOffset PeriodEnd(DateTimeOffset start, PriceInterval? interval, int anchorDay)
+    {
+        var month = new DateTime(start.Year, start.Month, 1).AddMonths(interval == PriceInterval.Yearly ? 12 : 1);
+        var day = Math.Min(anchorDay, DateTime.DaysInMonth(month.Year, month.Month));
+
+        return new DateTimeOffset(month.Year, month.Month, day, 0, 0, 0, start.Offset) + start.TimeOfDay;
+    }
+
+    /// <summary>UC-26 step 2: its period, or trial, has ended and it is neither ending nor already past due.</summary>
+    public bool DueForRenewal(DateTimeOffset now) =>
+        State is SubscriptionState.Trialing or SubscriptionState.Active && !CancelAtPeriodEnd &&
+        now >= CurrentPeriodEnd;
+
+    /// <summary>UC-26 AF-04: it was set to cancel at the end of the period, which has come.</summary>
+    public bool DueToEnd(DateTimeOffset now) => CancelAtPeriodEnd && GivesAccess && now >= CurrentPeriodEnd;
+
+    /// <summary>FR-SB-08: seven days before a yearly renewal that will happen, once for that renewal.</summary>
+    public bool DueForRenewalReminder(DateTimeOffset now) =>
+        State == SubscriptionState.Active && !CancelAtPeriodEnd && Price.Interval == PriceInterval.Yearly &&
+        now >= CurrentPeriodEnd.AddDays(-7) && now < CurrentPeriodEnd && RenewalRemindedFor != CurrentPeriodEnd;
+
+    /// <summary>FR-SB-09: three days before the trial ends, once.</summary>
+    public bool DueForTrialEndingNotice(DateTimeOffset now) =>
+        State == SubscriptionState.Trialing && TrialEnd is { } end && now >= end.AddDays(-3) &&
+        TrialEndingAnnouncedAt is null;
+
+    public void RemindRenewal() => RenewalRemindedFor = CurrentPeriodEnd;
+
+    public void AnnounceTrialEnding(DateTimeOffset now) => TrialEndingAnnouncedAt = now;
+
+    /// <summary>FR-PM-05: the method charged first and the one charged second, never the same.</summary>
+    public void UseMethods(PaymentMethod? defaultMethod, PaymentMethod? backupMethod)
+    {
+        if (defaultMethod is not null && ReferenceEquals(defaultMethod, backupMethod))
+        {
+            throw new ArgumentException("The backup method must differ from the default.", nameof(backupMethod));
+        }
+
+        DefaultMethod = defaultMethod;
+        DefaultMethodId = defaultMethod?.Id;
+        BackupMethod = backupMethod;
+        BackupMethodId = backupMethod?.Id;
+    }
+
+    /// <summary>FR-SB-26: set or clear the cancellation at the end of the period.</summary>
+    public void SetCancelAtPeriodEnd(bool cancel) => CancelAtPeriodEnd = cancel;
+
+    /// <summary>FR-SB-23: a decrease waits for the next renewal; a <see langword="null" /> leaves that term as it is.</summary>
+    public void ScheduleChange(Price? price, int? quantity)
+    {
+        ScheduledPrice = price;
+        ScheduledPriceId = price?.Id;
+        ScheduledQuantity = quantity;
+    }
+
+    /// <summary>
+    ///     UC-26 step 2 (FR-SB-03, FR-CP-05): the next period's bill, at the terms scheduled for it (AF-05), less the
+    ///     coupon while it lasts (AF-06). A coupon whose periods are used up leaves the subscription.
+    /// </summary>
+    public Bill BillNextPeriod()
+    {
+        if (ScheduledPrice is { } scheduled)
+        {
+            Price = scheduled;
+            PriceId = scheduled.Id;
+        }
+
+        Quantity = ScheduledQuantity ?? Quantity;
+        ScheduleChange(null, null);
+
+        Coupon? discount = null;
+
+        if (Coupon is not null)
+        {
+            if (CouponPeriodsLeft is null or > 0)
+            {
+                discount = Coupon;
+                CouponPeriodsLeft--;
+            }
+
+            if (CouponPeriodsLeft == 0)
+            {
+                Coupon = null;
+                CouponId = null;
+                CouponPeriodsLeft = null;
+            }
+        }
+
+        var totals = CheckoutTotals.For(Price, Quantity, discount, Currency) ??
+                     throw new InvalidOperationException($"The price has no amount in {Currency}.");
+        var start = CurrentPeriodEnd;
+
+        return Bill.ForRenewal(this, totals, discount, start, PeriodEnd(start, Price.Interval, AnchorDay));
+    }
+
+    /// <summary>What the next renewal will bill, at the terms scheduled for it and with the coupon if it still lasts.</summary>
+    public long? NextTotal() => CheckoutTotals.For(ScheduledPrice ?? Price, ScheduledQuantity ?? Quantity,
+        Coupon is not null && CouponPeriodsLeft is null or > 0 ? Coupon : null, Currency)?.Total;
+
+    /// <summary>UC-26 step 7: the bill of the next period is paid, and the subscription is Active in it.</summary>
+    public void Renewed(Bill bill) => EnterPeriod(SubscriptionState.Active, bill);
+
+    /// <summary>UC-26 AF-01 (FR-SB-10): the renewal failed; it still gives access in the period it owes.</summary>
+    public void FallPastDue(Bill bill) => EnterPeriod(SubscriptionState.PastDue, bill);
+
+    /// <summary>UC-26 AF-04: canceled at the end of the period, without a bill.</summary>
+    public void EndAtPeriodEnd(DateTimeOffset now)
+    {
+        State = SubscriptionState.Canceled;
+        CanceledAt = now;
+    }
+
+    private void EnterPeriod(SubscriptionState state, Bill bill)
+    {
+        State = state;
+        CurrentPeriodStart = bill.PeriodStart!.Value;
+        CurrentPeriodEnd = bill.PeriodEnd!.Value;
+        TrialEnd = null;
+    }
 
     /// <summary>
     ///     UC-20 step 11 (FR-CK-23, FR-CK-25): the subscription a paid checkout creates, with the card as its default
