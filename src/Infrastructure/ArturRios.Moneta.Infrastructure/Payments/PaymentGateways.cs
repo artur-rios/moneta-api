@@ -12,7 +12,9 @@ namespace ArturRios.Moneta.Infrastructure.Payments;
 /// </summary>
 public sealed class PaymentGateways(IPaymentGatewayCatalog catalog, ISecretProtector protector) : IPaymentGateways
 {
-    public ICardGateway? CardGateway(PaymentAccount account)
+    public ICardGateway? CardGateway(PaymentAccount account) => Gateway(account) as ICardGateway;
+
+    public IPaymentGateway? Gateway(PaymentAccount account)
     {
         if (catalog.Find(account.Company) is not { } factory)
         {
@@ -31,6 +33,6 @@ public sealed class PaymentGateways(IPaymentGatewayCatalog catalog, ISecretProte
             return null;
         }
 
-        return credentials is null ? null : factory.Create(credentials).Value as ICardGateway;
+        return credentials is null ? null : factory.Create(credentials).Value;
     }
 }

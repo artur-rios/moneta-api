@@ -55,4 +55,22 @@ public class PaymentGatewaysTests
     public void GivenCredentialsTheKeyCannotOpen_WhenTheCardGatewayIsAsked_ThenThereIsNone() =>
         Assert.Null(Gateways(_ => throw new System.Security.Cryptography.CryptographicException())
             .CardGateway(Account("fake", "stored")));
+
+    [UnitFact]
+    public void GivenAnAccountOfARegisteredCompany_WhenItsGatewayIsAsked_ThenTheSameAccountsGatewayIsGiven()
+    {
+        // Given
+        var stored = JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            [FakePaymentGatewayFactory.AccountField] = "acct_2"
+        });
+        var gateways = Gateways(value => value);
+
+        // When
+        var gateway = gateways.Gateway(Account("fake", stored));
+
+        // Then: the one its notifications are read through, and its card payments made through
+        Assert.Same(gateways.CardGateway(Account("fake", stored)), gateway);
+        Assert.Null(gateways.Gateway(Account("gone", stored)));
+    }
 }

@@ -3,6 +3,7 @@ using ArturRios.Billing.Testing;
 using ArturRios.Moneta.Command.Handlers;
 using ArturRios.Moneta.Command.Input;
 using ArturRios.Moneta.Command.Output;
+using ArturRios.Moneta.Command.Tests.Support;
 using ArturRios.Moneta.Command.Validation;
 using ArturRios.Moneta.Domain.Entities;
 using ArturRios.Moneta.Domain.Enums;
@@ -33,7 +34,7 @@ public class CheckoutPageCommandHandlerTests
     private readonly AsyncFakeRepository<Bill, long> _bills = new();
     private readonly AsyncFakeRepository<Payment, long> _payments = new();
     private readonly FakePaymentGateway _gateway = new("fake", ["BRL", "USD"]);
-    private readonly Events _events = new();
+    private readonly RecordingEvents _events = new();
     private readonly Guid _person = Guid.NewGuid();
     private readonly Seller _seller;
     private readonly PaymentAccount _account;
@@ -60,8 +61,8 @@ public class CheckoutPageCommandHandlerTests
 
     private CheckoutPages Pages() => new(_checkouts, _orders, _clock);
 
-    private CheckoutPayments Payments() => new(_checkouts, _customers, _methods, _subscriptions, _bills, _payments,
-        new Gateways(_gateway), _events, new Links(), new Transactions(), _clock);
+    private CheckoutPayments Payments() => new(Pages(), _checkouts, _customers, _methods, _subscriptions, _bills,
+        _payments, new AccountGateways(_gateway), _events, new TestLinks(), new TestTransactions(), _clock);
 
     private async Task<Checkout> OpenAsync(ProductKind kind = ProductKind.Plan, int? trial = null, long? usd = 300,
         Coupon? coupon = null, string? email = "ada@example.com", bool details = true, string country = "BR")
@@ -95,7 +96,7 @@ public class CheckoutPageCommandHandlerTests
 
     private async Task<DataOutput<CheckoutPageCommandOutput?>> EnterAndPayAsync(Checkout checkout)
     {
-        var entry = await new PrepareCardEntryCommandHandler(Pages(), Payments(), new Gateways(_gateway))
+        var entry = await new PrepareCardEntryCommandHandler(Pages(), Payments(), new AccountGateways(_gateway))
             .HandleAsync(new PrepareCardEntryCommand { CheckoutId = checkout.PublicId }, Ct);
         Assert.True(entry.Success, string.Join(", ", entry.Errors));
 
@@ -268,7 +269,7 @@ public class CheckoutPageCommandHandlerTests
         var checkout = await OpenAsync(kind, trial);
 
         // When
-        var output = await new PrepareCardEntryCommandHandler(Pages(), Payments(), new Gateways(_gateway))
+        var output = await new PrepareCardEntryCommandHandler(Pages(), Payments(), new AccountGateways(_gateway))
             .HandleAsync(new PrepareCardEntryCommand { CheckoutId = checkout.PublicId }, Ct);
 
         // Then
@@ -285,7 +286,7 @@ public class CheckoutPageCommandHandlerTests
         var checkout = await OpenAsync(details: false);
 
         // When
-        var output = await new PrepareCardEntryCommandHandler(Pages(), Payments(), new Gateways(_gateway))
+        var output = await new PrepareCardEntryCommandHandler(Pages(), Payments(), new AccountGateways(_gateway))
             .HandleAsync(new PrepareCardEntryCommand { CheckoutId = checkout.PublicId }, Ct);
 
         // Then
@@ -300,7 +301,7 @@ public class CheckoutPageCommandHandlerTests
         await _orders.DeleteAsync(_orders.Query().Single(x => x.Currency == "USD"), Ct);
 
         // When
-        var output = await new PrepareCardEntryCommandHandler(Pages(), Payments(), new Gateways(_gateway))
+        var output = await new PrepareCardEntryCommandHandler(Pages(), Payments(), new AccountGateways(_gateway))
             .HandleAsync(new PrepareCardEntryCommand { CheckoutId = checkout.PublicId }, Ct);
 
         // Then
@@ -316,7 +317,7 @@ public class CheckoutPageCommandHandlerTests
         _seller.State = SellerState.Suspended;
 
         // When
-        var entry = await new PrepareCardEntryCommandHandler(Pages(), Payments(), new Gateways(_gateway))
+        var entry = await new PrepareCardEntryCommandHandler(Pages(), Payments(), new AccountGateways(_gateway))
             .HandleAsync(new PrepareCardEntryCommand { CheckoutId = checkout.PublicId }, Ct);
         var paid = await Pay(checkout);
 
@@ -333,7 +334,7 @@ public class CheckoutPageCommandHandlerTests
         _clock.Advance(TimeSpan.FromHours(3));
 
         // When
-        var output = await new PrepareCardEntryCommandHandler(Pages(), Payments(), new Gateways(_gateway))
+        var output = await new PrepareCardEntryCommandHandler(Pages(), Payments(), new AccountGateways(_gateway))
             .HandleAsync(new PrepareCardEntryCommand { CheckoutId = checkout.PublicId }, Ct);
 
         // Then
@@ -519,7 +520,7 @@ public class CheckoutPageCommandHandlerTests
     }
 
     [UnitFact]
-    public async Task GivenACompanyThatDidNotAct_WhenTheCustomerPays_ThenCardIsUnavailableAndTheCheckoutCanBeRetried()
+    public async Task GivenTheOnlyCardAccountDidNotAct_WhenTheCustomerPays_ThenCardPaymentIsUnavailable()
     {
         // Given
         var checkout = await OpenAsync();
@@ -528,9 +529,12 @@ public class CheckoutPageCommandHandlerTests
 
         // When
         var output = await EnterAndPayAsync(checkout);
+        var again = await new PrepareCardEntryCommandHandler(Pages(), Payments(), new AccountGateways(_gateway))
+            .HandleAsync(new PrepareCardEntryCommand { CheckoutId = checkout.PublicId }, Ct);
 
-        // Then
-        Assert.Equal([CheckoutPageMessages.CardUnavailable], output.Errors);
+        // Then (AF-06, then AF-07: no account of the order is left)
+        Assert.Equal([CheckoutPageMessages.CardAccountFailed], output.Errors);
+        Assert.Equal([CheckoutPageMessages.CardUnavailable], again.Errors);
         Assert.True(checkout.CanPay(_clock.GetUtcNow()));
         Assert.Equal(PaymentFailureKind.CompanyFailure, _payments.Query().Single().FailureKind);
         Assert.Empty(_events.Types);
@@ -564,7 +568,7 @@ public class CheckoutPageCommandHandlerTests
 
         if (!skipEntry)
         {
-            await new PrepareCardEntryCommandHandler(Pages(), Payments(), new Gateways(_gateway))
+            await new PrepareCardEntryCommandHandler(Pages(), Payments(), new AccountGateways(_gateway))
                 .HandleAsync(new PrepareCardEntryCommand { CheckoutId = checkout.PublicId }, Ct);
         }
 
@@ -589,36 +593,5 @@ public class CheckoutPageCommandHandlerTests
         // Then (AF-02)
         Assert.Equal([CheckoutPageMessages.NotPayable], output.Errors);
         Assert.Single(_payments.Query());
-    }
-
-    private sealed class Transactions : ITransactions
-    {
-        public Task<bool> RunAsync(Func<Task<bool>> work, CancellationToken cancellationToken) => work();
-    }
-
-    private sealed class Gateways(FakePaymentGateway gateway) : IPaymentGateways
-    {
-        public ICardGateway? CardGateway(PaymentAccount account) => gateway;
-    }
-
-    private sealed class Events : IEventRecorder
-    {
-        public List<(string Type, object Data)> Recorded { get; } = [];
-
-        public IReadOnlyList<string> Types => [.. Recorded.Select(x => x.Type)];
-
-        public Task<Event> RecordAsync(Seller seller, string type, object data, CancellationToken cancellationToken)
-        {
-            Recorded.Add((type, data));
-
-            return Task.FromResult(Event.Record(seller, type, data, DateTimeOffset.UnixEpoch));
-        }
-    }
-
-    private sealed class Links : IUiLinks
-    {
-        public Uri Invitation(string token) => throw new NotSupportedException();
-
-        public Uri Checkout(Guid checkoutId) => new($"https://ui.example.com/checkout/{checkoutId}");
     }
 }

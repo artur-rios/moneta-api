@@ -36,4 +36,17 @@ internal static class EventDbMap
         // An integration's deliveries, newest first (FR-EV-10).
         delivery.HasIndex(x => new { x.IntegrationId, x.CreatedAt });
     }
+
+    public static void Configure(this EntityTypeBuilder<CompanyNotification> notification)
+    {
+        notification.ToTable("company_notification");
+        notification.HasKey(x => x.Id);
+        notification.Property(x => x.CompanyEventId).IsRequired().HasMaxLength(CompanyNotification.EventIdMaxLength);
+        notification.Property(x => x.ReceivedAt).IsRequired();
+        notification.HasOne(x => x.PaymentAccount).WithMany().HasForeignKey(x => x.PaymentAccountId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // FR-GW-13: each company event once per account.
+        notification.HasIndex(x => new { x.PaymentAccountId, x.CompanyEventId }).IsUnique();
+    }
 }

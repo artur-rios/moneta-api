@@ -102,6 +102,12 @@ public class Checkout : VersionedEntity<long>
     /// <summary>A card confirmation waiting for the customer's step (FR-GW-17).</summary>
     public string? ConfirmationId { get; private set; }
 
+    /// <summary>
+    ///     The card accounts that failed this checkout without acting (FR-CK-10, AF-06): its next attempt goes to the next
+    ///     account of the order.
+    /// </summary>
+    public List<long> FailedAccountIds { get; private set; } = [];
+
     /// <summary>Why the last attempt failed: the company's or the issuer's code.</summary>
     public string? FailureCode { get; private set; }
 
@@ -191,10 +197,31 @@ public class Checkout : VersionedEntity<long>
     public void Bills(Bill bill) => Bill = bill;
 
     /// <summary>The company asks for the customer's own step, such as 3-D Secure (FR-CK-12, FR-GW-17).</summary>
-    public void AwaitCustomer(string confirmationId)
+    public void AwaitCustomer(string confirmationId) => Confirming(confirmationId);
+
+    /// <summary>
+    ///     The confirmation is not settled yet, waiting for the customer or the company: it is read back, or settled by
+    ///     the company's notification (FR-GW-17).
+    /// </summary>
+    public void Confirming(string confirmationId)
     {
         State = CheckoutState.Processing;
         ConfirmationId = confirmationId;
+    }
+
+    /// <summary>Whether <paramref name="account" /> already failed this checkout (FR-CK-10).</summary>
+    public bool FailedAt(PaymentAccount account) => FailedAccountIds.Contains(account.Id);
+
+    /// <summary>
+    ///     AF-06: <paramref name="account" /> failed without acting; the checkout's next attempt goes to the next account
+    ///     of the order.
+    /// </summary>
+    public void AccountFailed(PaymentAccount account)
+    {
+        if (!FailedAt(account))
+        {
+            FailedAccountIds = [.. FailedAccountIds, account.Id];
+        }
     }
 
     /// <summary>A payment is pending at the company (FR-CK-21).</summary>

@@ -186,8 +186,8 @@ public class RemoveCheckoutCouponCommandHandler(CheckoutPages pages, IAsyncRepos
 }
 
 /// <summary>
-///     UC-20 step 5 (FR-CK-10, FR-CK-11, FR-CK-33): the card fields of the first account in the seller's card order, for
-///     what the checkout will do with the card.
+///     UC-20 step 5 (FR-CK-10, FR-CK-11, FR-CK-33): the card fields of the first account in the seller's card order
+///     that has not failed the checkout (AF-06), for what the checkout will do with the card.
 /// </summary>
 public class PrepareCardEntryCommandHandler(CheckoutPages pages, CheckoutPayments payments, IPaymentGateways gateways)
     : ICommandHandlerAsync<PrepareCardEntryCommand, CheckoutPageCommandOutput>
@@ -225,44 +225,54 @@ public class PrepareCardEntryCommandHandler(CheckoutPages pages, CheckoutPayment
         }
 
         // AF-05.
-        if (await pages.CardAccountAsync(checkout, cancellationToken) is not { } account)
+        var accounts = await pages.CardAccountsAsync(checkout, cancellationToken);
+
+        if (accounts.Count == 0)
         {
             return output.WithError(CheckoutPageMessages.CardNotOffered);
-        }
-
-        // AF-07.
-        if (gateways.CardGateway(account) is not { } gateway)
-        {
-            return output.WithError(CheckoutPageMessages.CardUnavailable);
         }
 
         var customer = await payments.FindCustomerAsync(checkout, cancellationToken);
         var mode = CheckoutPayments.ModeFor(checkout, customer);
         var amount = new Money(mode == CardEntryModes.Save ? 0 : checkout.Total!.Value, checkout.Currency);
-        var entry = await gateway.PrepareCardEntryAsync(new CardEntryRequest
-        {
-            Amount = amount,
-            Mode = mode,
-            Reference = checkout.PublicId.ToString(),
-            CustomerToken = await payments.CustomerTokenAsync(customer, account, cancellationToken)
-        }, cancellationToken);
 
-        if (entry.Outcome != GatewayOutcomes.Succeeded)
+        // FR-CK-10, AF-06: the first account of the order that has not failed this checkout; one that cannot show its
+        // fields now fails it too, and the next is tried.
+        foreach (var account in accounts.Where(x => !checkout.FailedAt(x)))
         {
-            return output.WithError(CheckoutPageMessages.CardUnavailable);
+            var entry = gateways.CardGateway(account) is { } gateway
+                ? await gateway.PrepareCardEntryAsync(new CardEntryRequest
+                {
+                    Amount = amount,
+                    Mode = mode,
+                    Reference = checkout.PublicId.ToString(),
+                    CustomerToken = await payments.CustomerTokenAsync(customer, account, cancellationToken)
+                }, cancellationToken)
+                : null;
+
+            if (entry?.Outcome != GatewayOutcomes.Succeeded)
+            {
+                checkout.AccountFailed(account);
+                continue;
+            }
+
+            checkout.StartAttempt(account, Guid.NewGuid());
+
+            if (!await payments.SaveAsync(checkout))
+            {
+                return output.WithError(CheckoutPageMessages.NotPayable);
+            }
+
+            return await CheckoutPageSteps.AnswerAsync(pages, checkout,
+                new CardOutcome(CheckoutPageMessages.CardEntryReady, null),
+                new CardEntryView(entry.Value!.Company, entry.Value.ClientKey, entry.Value.ClientData, mode.ToString(),
+                    amount.Amount, amount.CurrencyCode), cancellationToken);
         }
 
-        checkout.StartAttempt(account, Guid.NewGuid());
+        // AF-07: every card account failed.
+        await payments.SaveAsync(checkout);
 
-        if (!await payments.SaveAsync(checkout))
-        {
-            return output.WithError(CheckoutPageMessages.NotPayable);
-        }
-
-        return await CheckoutPageSteps.AnswerAsync(pages, checkout,
-            new CardOutcome(CheckoutPageMessages.CardEntryReady, null),
-            new CardEntryView(entry.Value!.Company, entry.Value.ClientKey, entry.Value.ClientData, mode.ToString(),
-                amount.Amount, amount.CurrencyCode), cancellationToken);
+        return output.WithError(CheckoutPageMessages.CardUnavailable);
     }
 }
 

@@ -3,6 +3,7 @@ using ArturRios.Data.Relational.Core.Interfaces;
 using ArturRios.Moneta.Domain.Entities;
 using ArturRios.Moneta.Domain.Enums;
 using ArturRios.Moneta.Shared.Apps;
+using ArturRios.Moneta.Shared.Checkouts;
 using ArturRios.Moneta.Shared.Data;
 using ArturRios.Moneta.Shared.Links;
 using ArturRios.Moneta.Shared.Messages;
@@ -10,6 +11,19 @@ using ArturRios.Moneta.Shared.Payments;
 using Microsoft.EntityFrameworkCore;
 
 namespace ArturRios.Moneta.Command.Handlers;
+
+/// <summary>What applying a company's event came to (FR-GW-13).</summary>
+public enum EventApplication
+{
+    /// <summary>Applied, or it named nothing waiting here: it is not applied again.</summary>
+    Applied,
+
+    /// <summary>What it names could not be settled now: the company sends it again.</summary>
+    Later,
+
+    /// <summary>A kind no use case here applies yet.</summary>
+    Unhandled
+}
 
 /// <summary>What a payment attempt came to: a message, or an error; and the bank's step, when there is one.</summary>
 public sealed record CardOutcome(string? Message, string? Error, string? CustomerAction = null)
@@ -23,6 +37,7 @@ public sealed record CardOutcome(string? Message, string? Error, string? Custome
 ///     after it, and a paid checkout is completed in one transaction (FR-CK-22 – FR-CK-25, FR-CK-35).
 /// </summary>
 public sealed class CheckoutPayments(
+    CheckoutPages pages,
     IAsyncRepository<Checkout, long> checkouts,
     IAsyncRepository<Customer, long> customers,
     IAsyncRepository<PaymentMethod, long> methods,
@@ -109,9 +124,14 @@ public sealed class CheckoutPayments(
 
             gateway = gateways.CardGateway(checkout.PaymentAccount);
 
+            // AF-06: the account cannot be used now; the card fields are loaded from the next one.
             if (gateway is null)
             {
-                return CardOutcome.Failed(CheckoutPageMessages.CardUnavailable);
+                checkout.AccountFailed(checkout.PaymentAccount);
+                checkout.Release();
+                await SaveAsync(checkout);
+
+                return CardOutcome.Failed(CheckoutPageMessages.CardAccountFailed);
             }
         }
 
@@ -189,17 +209,186 @@ public sealed class CheckoutPayments(
                 : CheckoutPageMessages.Retrieved, null);
         }
 
+        return (await ReadBackAsync(checkout, account, confirmationId, cancellationToken)).Outcome;
+    }
+
+    /// <summary>
+    ///     FR-GW-17: a confirmation still waiting is read back from its company and settled by what it answers;
+    ///     <c>Read</c> is <see langword="false" /> when the company could not answer.
+    /// </summary>
+    private async Task<(bool Read, CardOutcome Outcome)> ReadBackAsync(Checkout checkout, PaymentAccount account,
+        string confirmationId, CancellationToken cancellationToken)
+    {
         if (gateways.CardGateway(account) is not { } gateway)
         {
-            return new CardOutcome(CheckoutPageMessages.Processing, null);
+            return (false, new CardOutcome(CheckoutPageMessages.Processing, null));
         }
 
-        var key = checkout.AttemptKey;
-        var payment = await payments.Query().FirstOrDefaultAsync(x => x.IdempotencyKey == key, cancellationToken);
+        var payment = await CurrentPaymentAsync(checkout, cancellationToken);
         var trial = checkout.Price.Product.Kind == ProductKind.Plan && checkout.Bill is null;
         var result = await gateway.GetCardConfirmationAsync(confirmationId, CancellationToken.None);
 
-        return await SettleAsync(checkout, payment, trial, result, reading: true);
+        return (result.Outcome != GatewayOutcomes.Unavailable,
+            await SettleAsync(checkout, payment, trial, result, reading: true));
+    }
+
+    /// <summary>The payment of the checkout's current attempt, by its idempotency key.</summary>
+    private Task<Payment?> CurrentPaymentAsync(Checkout checkout, CancellationToken cancellationToken)
+    {
+        var key = checkout.AttemptKey;
+
+        return payments.Query().FirstOrDefaultAsync(x => x.IdempotencyKey == key, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Up to <paramref name="count" /> checkouts whose payment's outcome the company left unknown (AF-16), started
+    ///     before <paramref name="startedBefore" />, oldest first.
+    /// </summary>
+    public Task<List<Checkout>> UnsettledAsync(DateTimeOffset startedBefore, int count,
+        CancellationToken cancellationToken)
+    {
+        var pending = payments.Query()
+            .Where(x => x.State == PaymentState.Pending && x.CreatedAt <= startedBefore);
+
+        return pages.ListAsync(x => x.State == CheckoutState.Processing && x.ConfirmationId == null &&
+                                    pending.Any(payment => payment.IdempotencyKey == x.AttemptKey),
+            count, cancellationToken);
+    }
+
+    /// <summary>
+    ///     AF-16 (FR-GW-16): an attempt whose outcome the company left unknown is settled by the payment the company holds
+    ///     under its reference, once the gateway package's search delay has passed.
+    /// </summary>
+    /// <returns><see langword="false" /> when the company could not be asked; the next pass asks again.</returns>
+    public async Task<bool> SettleUnknownAsync(Checkout checkout, CancellationToken cancellationToken)
+    {
+        if (checkout is not { State: CheckoutState.Processing, ConfirmationId: null, PaymentAccount: { } account } ||
+            await CurrentPaymentAsync(checkout, cancellationToken) is not { State: PaymentState.Pending } payment)
+        {
+            return true;
+        }
+
+        if (gateways.Gateway(account) is not { } gateway)
+        {
+            return false;
+        }
+
+        var found = await gateway.FindPaymentAsync(payment.PublicId.ToString(), CancellationToken.None);
+
+        if (found.Outcome != GatewayOutcomes.Succeeded)
+        {
+            return false;
+        }
+
+        await ApplyFoundAsync(checkout, payment, found.Value);
+
+        return true;
+    }
+
+    /// <summary>
+    ///     A payment found at the company, or none, settles an attempt whose outcome was unknown: none found means the
+    ///     company never took it, a company failure (AF-06); a payment found is applied as if the call had answered it.
+    /// </summary>
+    private async Task<CardOutcome> ApplyFoundAsync(Checkout checkout, Payment payment, GatewayPayment? found)
+    {
+        var now = clock.GetUtcNow();
+
+        switch (found?.State)
+        {
+            case null:
+                await transactions.RunAsync(async () =>
+                {
+                    payment.Fail(PaymentFailureKind.CompanyFailure, null, null, now);
+                    checkout.AccountFailed(checkout.PaymentAccount!);
+                    checkout.Release();
+
+                    return (await checkouts.UpdateAsync(checkout, CancellationToken.None)).Success;
+                }, CancellationToken.None);
+
+                return CardOutcome.Failed(CheckoutPageMessages.CardAccountFailed);
+
+            // A card saved with this payment is not known here: the subscription starts without a default method.
+            case GatewayPaymentStates.Succeeded:
+                return await CompleteAsync(checkout, payment, trial: false, null, found.PaymentId);
+
+            // AF-08: a step only the customer could take was never shown to them, so it was abandoned.
+            case GatewayPaymentStates.Failed or GatewayPaymentStates.Canceled or GatewayPaymentStates.NeedsCustomer:
+                return await DeclineAsync(checkout, payment, null, found.PaymentId, now);
+
+            default:
+                payment.Reference(found.PaymentId);
+                await checkouts.UpdateAsync(checkout, CancellationToken.None);
+
+                return new CardOutcome(CheckoutPageMessages.Processing, null);
+        }
+    }
+
+    /// <summary>
+    ///     FR-GW-16, FR-GW-17: a verified company event about a checkout's payment or card. One that names nothing
+    ///     waiting here, such as an attempt already settled by the company's answer, is applied by changing nothing.
+    /// </summary>
+    public async Task<EventApplication> ApplyAsync(PaymentAccount account, GatewayEvent @event,
+        CancellationToken cancellationToken)
+    {
+        switch (@event.Type)
+        {
+            case GatewayEventTypes.MethodSaved or GatewayEventTypes.MethodSaveFailed:
+            {
+                var waiting = await pages.FindAsync(x => x.State == CheckoutState.Processing &&
+                                                         x.PaymentAccount!.Id == account.Id &&
+                                                         x.ConfirmationId == @event.ObjectId, cancellationToken);
+
+                return waiting is null || (await ReadBackAsync(waiting, account, @event.ObjectId, cancellationToken)).Read
+                    ? EventApplication.Applied
+                    : EventApplication.Later;
+            }
+
+            case GatewayEventTypes.PaymentSucceeded or GatewayEventTypes.PaymentFailed
+                or GatewayEventTypes.PaymentNeedsCustomer:
+            {
+                var reference = Guid.TryParse(@event.Reference, out var parsed) ? parsed : (Guid?)null;
+                var payment = await payments.Query().Include(x => x.Bill)
+                    .FirstOrDefaultAsync(x => x.PaymentAccount!.Id == account.Id && x.State == PaymentState.Pending &&
+                                              (x.CompanyReference == @event.ObjectId || x.PublicId == reference),
+                        cancellationToken);
+                var billId = payment?.Bill.Id;
+                var checkout = payment is null
+                    ? null
+                    : await pages.FindAsync(x => x.State == CheckoutState.Processing && x.Bill!.Id == billId,
+                        cancellationToken);
+
+                if (checkout is null)
+                {
+                    return EventApplication.Applied;
+                }
+
+                if (checkout.ConfirmationId is { } confirmationId)
+                {
+                    return (await ReadBackAsync(checkout, account, confirmationId, cancellationToken)).Read
+                        ? EventApplication.Applied
+                        : EventApplication.Later;
+                }
+
+                // AF-16: the attempt's outcome was unknown; the company's event settles it (FR-GW-16).
+                if (@event.Type != GatewayEventTypes.PaymentNeedsCustomer)
+                {
+                    await ApplyFoundAsync(checkout, payment!, new GatewayPayment
+                    {
+                        PaymentId = @event.ObjectId,
+                        Amount = new Money(payment!.Amount, checkout.Currency!),
+                        State = @event.Type == GatewayEventTypes.PaymentSucceeded
+                            ? GatewayPaymentStates.Succeeded
+                            : GatewayPaymentStates.Failed
+                    });
+                }
+
+                return EventApplication.Applied;
+            }
+
+            // Refunds, disputes and saved cards' changes are applied by their own use cases.
+            default:
+                return EventApplication.Unhandled;
+        }
     }
 
     private async Task<CardOutcome> SettleAsync(Checkout checkout, Payment? payment, bool trial,
@@ -212,8 +401,10 @@ public sealed class CheckoutPayments(
             case GatewayOutcomes.Succeeded when result.Value!.Payment is { State: GatewayPaymentStates.Failed or GatewayPaymentStates.Canceled }:
                 return await DeclineAsync(checkout, payment, null, result.Value.Payment.PaymentId, now);
 
+            // Settled later from the company's notification, or read back by its confirmation (FR-GW-17).
             case GatewayOutcomes.Succeeded when result.Value!.Payment is { State: GatewayPaymentStates.Pending }:
                 payment?.Reference(result.Value.Payment.PaymentId);
+                checkout.Confirming(result.Value.ConfirmationId);
                 await checkouts.UpdateAsync(checkout, CancellationToken.None);
 
                 return new CardOutcome(CheckoutPageMessages.Processing, null);
@@ -235,17 +426,24 @@ public sealed class CheckoutPayments(
             case GatewayOutcomes.Unavailable when reading || (result.OutcomeUnknown && payment is not null):
                 return new CardOutcome(CheckoutPageMessages.Processing, null);
 
-            // AF-07: the company did not act; the customer may try again.
+            // AF-06: the company did not act; the card fields are loaded again, from the next account. A card saved with
+            // its outcome unknown charged nothing and is tried again at the same account, never elsewhere (FR-GW-16).
             default:
                 await transactions.RunAsync(async () =>
                 {
                     payment?.Fail(PaymentFailureKind.CompanyFailure, result.Code, null, now);
+
+                    if (!result.OutcomeUnknown && checkout.PaymentAccount is { } account)
+                    {
+                        checkout.AccountFailed(account);
+                    }
+
                     checkout.Release();
 
                     return (await checkouts.UpdateAsync(checkout, CancellationToken.None)).Success;
                 }, CancellationToken.None);
 
-                return CardOutcome.Failed(CheckoutPageMessages.CardUnavailable);
+                return CardOutcome.Failed(CheckoutPageMessages.CardAccountFailed);
         }
     }
 
