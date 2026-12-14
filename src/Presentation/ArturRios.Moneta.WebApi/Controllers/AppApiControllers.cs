@@ -86,3 +86,32 @@ public class AppCheckoutsController(CommandMediator commandMediator) : Controlle
         .Select(output => output.Checkout)
         .ToActionResult(statusMap: CheckoutMessageMap.StatusCodes);
 }
+
+/// <summary>The seller's customers, for its apps: a session link opens a customer's area (UC-37).</summary>
+[Route("api/v1/customers")]
+[RoleRequirement((int)CallerKind.App)]
+public class AppCustomersController(CommandMediator commandMediator) : Controller
+{
+    /// <summary>
+    ///     A session link for a customer of the key's seller (FR-CA-01): 201 with the address that opens their customer
+    ///     area once, within 15 minutes, and when it stops working. <c>returnUrl</c>, an absolute <c>https</c> address,
+    ///     is where the area links back to (FR-CA-07). 400 for any other return address; 404 for a customer of no
+    ///     customer's seller. Each request makes a new link: the address is never stored, so it cannot be repeated.
+    /// </summary>
+    [HttpPost("{id:guid}/session-links")]
+    [ProducesResponseType<DataOutput<AppSessionLinkView>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<DataOutput<AppSessionLinkView>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<AppSessionLinkView>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<AppSessionLinkView>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<AppSessionLinkView>>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DataOutput<AppSessionLinkView?>>> CreateSessionLink(Guid id,
+        [FromBody] CreateSessionLinkCommand command)
+    {
+        command.CustomerId = id;
+        command.IntegrationId = HttpContext.GetUser<MonetaCaller>()!.Id;
+
+        return (await commandMediator.ExecuteCommandAsync<CreateSessionLinkCommand, SessionLinkCommandOutput>(command))
+            .Select(output => output.Link)
+            .ToActionResult(statusMap: CustomerAreaMessageMap.StatusCodes);
+    }
+}

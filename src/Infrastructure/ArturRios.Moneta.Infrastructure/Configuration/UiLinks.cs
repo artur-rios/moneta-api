@@ -13,4 +13,8 @@ public sealed class UiLinks(PublicAddressSettings settings) : IUiLinks
 
     public Uri Bill(Guid billId) =>
         new(HeimdallSettings.WithTrailingSlash(settings.UiBaseUrl), $"bills/{billId}");
+
+    public Uri CustomerAreaLink(string token) =>
+        new(HeimdallSettings.WithTrailingSlash(settings.UiBaseUrl),
+            $"customer-area/link/{Uri.EscapeDataString(token)}");
 }

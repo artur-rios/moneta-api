@@ -163,6 +163,13 @@ public static class CommandRegistration
         services.AddScoped<Renewals>();
         services.AddScoped<IScheduledJob, RenewSubscriptionsJob>();
 
+        // UC-37.
+        services.AddScoped<IValidator<CreateSessionLinkCommand>, CreateSessionLinkCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<CreateSessionLinkCommand, SessionLinkCommandOutput>,
+            CreateSessionLinkCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<OpenCustomerSessionCommand, CustomerSessionCommandOutput>,
+            OpenCustomerSessionCommandHandler>();
+
         // UC-09.
         services.AddScoped<ICommandHandlerAsync<ChangePaymentOrdersCommand, PaymentOrdersCommandOutput>,
             ChangePaymentOrdersCommandHandler>();

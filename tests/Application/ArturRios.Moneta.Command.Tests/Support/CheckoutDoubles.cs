@@ -67,4 +67,6 @@ public sealed class TestLinks : IUiLinks
     public Uri Checkout(Guid checkoutId) => new($"https://ui.example.com/checkout/{checkoutId}");
 
     public Uri Bill(Guid billId) => new($"https://ui.example.com/bills/{billId}");
+
+    public Uri CustomerAreaLink(string token) => new($"https://ui.example.com/customer-area/link/{token}");
 }

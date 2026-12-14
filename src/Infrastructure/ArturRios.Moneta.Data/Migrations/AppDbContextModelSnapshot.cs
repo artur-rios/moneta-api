@@ -662,6 +662,54 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.ToTable("customer", (string)null);
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.CustomerSession", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("CustomerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("customer_id");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("token_hash");
+
+                    b.HasKey("Id")
+                        .HasName("pk_customer_session");
+
+                    b.HasIndex("CustomerId")
+                        .HasDatabaseName("ix_customer_session_customer_id");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_customer_session_public_id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_customer_session_token_hash");
+
+                    b.ToTable("customer_session", (string)null);
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Event", b =>
                 {
                     b.Property<long>("Id")
@@ -1668,6 +1716,51 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.ToTable("seller_invitation", (string)null);
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.SessionLink", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("CustomerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("customer_id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("ReturnUrl")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("return_url");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("token_hash");
+
+                    b.Property<DateTimeOffset?>("UsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("used_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_session_link");
+
+                    b.HasIndex("CustomerId")
+                        .HasDatabaseName("ix_session_link_customer_id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_session_link_token_hash");
+
+                    b.ToTable("session_link", (string)null);
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Subscription", b =>
                 {
                     b.Property<long>("Id")
@@ -2119,6 +2212,18 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.Navigation("Seller");
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.CustomerSession", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_customer_session_customer_customer_id");
+
+                    b.Navigation("Customer");
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Event", b =>
                 {
                     b.HasOne("ArturRios.Moneta.Domain.Entities.Seller", "Seller")
@@ -2310,6 +2415,18 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasConstraintName("fk_seller_invitation_outgoing_emails_outgoing_email_id");
 
                     b.Navigation("OutgoingEmail");
+                });
+
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.SessionLink", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_session_link_customer_customer_id");
+
+                    b.Navigation("Customer");
                 });
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Subscription", b =>

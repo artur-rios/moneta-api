@@ -409,5 +409,7 @@ public class OpenCheckoutCommandHandlerTests
         public Uri Checkout(Guid checkoutId) => new($"https://ui.example.com/checkout/{checkoutId}");
 
         public Uri Bill(Guid billId) => throw new NotSupportedException();
+
+        public Uri CustomerAreaLink(string token) => throw new NotSupportedException();
     }
 }

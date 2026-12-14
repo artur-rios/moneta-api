@@ -1,0 +1,118 @@
+using ArturRios.Data.Relational.Core.Interfaces;
+using ArturRios.Mediator.Command.Interfaces;
+using ArturRios.Moneta.Command.Input;
+using ArturRios.Moneta.Command.Output;
+using ArturRios.Moneta.Domain;
+using ArturRios.Moneta.Domain.Entities;
+using ArturRios.Moneta.Shared.Apps;
+using ArturRios.Moneta.Shared.Customers;
+using ArturRios.Moneta.Shared.Links;
+using ArturRios.Moneta.Shared.Messages;
+using ArturRios.Output;
+using FluentValidation;
+using Microsoft.EntityFrameworkCore;
+
+namespace ArturRios.Moneta.Command.Handlers;
+
+/// <summary>
+///     UC-37 steps 2 and 3 (FR-CA-01): an app asks for a session link for one of its seller's customers, and gets the
+///     address that opens their customer area once, within 15 minutes (FR-AU-10). The token lives only in the address;
+///     Moneta keeps its hash. Another seller's customer is answered as unknown (FR-AU-06).
+/// </summary>
+public class CreateSessionLinkCommandHandler(
+    AppAccess access,
+    IAsyncReadOnlyRepository<Customer, long> customers,
+    IAsyncRepository<SessionLink, long> links,
+    IValidator<CreateSessionLinkCommand> validator,
+    IUiLinks uiLinks,
+    CustomerSessionLimits limits,
+    TimeProvider clock) : ICommandHandlerAsync<CreateSessionLinkCommand, SessionLinkCommandOutput>
+{
+    public async Task<DataOutput<SessionLinkCommandOutput?>> HandleAsync(CreateSessionLinkCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<SessionLinkCommandOutput?>.New;
+
+        // AF-01, AF-04.
+        var allowed = await access.CheckAsync(command.IntegrationId, cancellationToken);
+
+        if (!allowed.Allowed)
+        {
+            return output.WithErrors(allowed.Errors);
+        }
+
+        var validation = await validator.ValidateAsync(command, cancellationToken);
+
+        if (!validation.IsValid)
+        {
+            return output.WithErrors(validation.Errors.Select(failure => failure.ErrorMessage));
+        }
+
+        // Step 3, AF-02.
+        var sellerId = allowed.Integration!.Seller.PublicId;
+        var customer = await customers.Query()
+            .FirstOrDefaultAsync(x => x.PublicId == command.CustomerId && x.Seller.PublicId == sellerId &&
+                                      x.DeletedAt == null, cancellationToken);
+
+        if (customer is null)
+        {
+            return output.WithError(CustomerAreaMessages.CustomerNotFound);
+        }
+
+        var now = clock.GetUtcNow();
+        var (link, token) = SessionLink.Create(customer, command.ReturnUrl, limits.LinkLifetime, now);
+        var created = await links.CreateAsync(link, cancellationToken);
+
+        if (!created.Success)
+        {
+            return output.WithErrors(created.Errors);
+        }
+
+        return output.WithData(new SessionLinkCommandOutput
+        {
+            Link = new AppSessionLinkView(uiLinks.CustomerAreaLink(token), link.ExpiresAt)
+        })
+            .WithMessage(CustomerAreaMessages.LinkCreated);
+    }
+}
+
+/// <summary>
+///     UC-37 step 4 and UC-38 (FR-CA-03, FR-AU-10): the customer area opens a session from a link's token, once. A used,
+///     expired or unknown link, or one whose customer was deleted, is refused, all alike (AF-03).
+/// </summary>
+public class OpenCustomerSessionCommandHandler(
+    IAsyncReadOnlyRepository<SessionLink, long> links,
+    ICustomerSessions sessions,
+    TimeProvider clock) : ICommandHandlerAsync<OpenCustomerSessionCommand, CustomerSessionCommandOutput>
+{
+    public async Task<DataOutput<CustomerSessionCommandOutput?>> HandleAsync(OpenCustomerSessionCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<CustomerSessionCommandOutput?>.New;
+
+        if (!InvitationTokens.IsWellFormed(command.Token))
+        {
+            return output.WithError(CustomerAreaMessages.LinkRefused);
+        }
+
+        var hash = InvitationTokens.Hash(command.Token!);
+        var now = clock.GetUtcNow();
+        var link = await links.Query().Include(x => x.Customer).ThenInclude(x => x.Seller)
+            .FirstOrDefaultAsync(x => x.TokenHash.SequenceEqual(hash), cancellationToken);
+
+        if (link is null || !link.OpensAt(now) || link.Customer.DeletedAt is not null ||
+            await sessions.OpenAsync(link, now, cancellationToken) is not { } token)
+        {
+            return output.WithError(CustomerAreaMessages.LinkRefused);
+        }
+
+        var customer = link.Customer;
+
+        return output.WithData(new CustomerSessionCommandOutput
+        {
+            Session = new CustomerSessionView(token, customer.PublicId, customer.Name, customer.Email,
+                customer.Seller.PublicId, customer.Seller.Name, link.ReturnUrl)
+        })
+            .WithMessage(CustomerAreaMessages.SessionOpened);
+    }
+}
