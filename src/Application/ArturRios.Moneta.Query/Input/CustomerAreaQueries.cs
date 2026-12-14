@@ -22,3 +22,12 @@ public class GetCustomerDetailsQuery : BaseQuery
     /// <summary>The customer of the request's session (FR-AU-12).</summary>
     public Guid CustomerId { get; set; }
 }
+
+/// <summary><c>GET /api/customer-area/subscriptions/{id}/prices</c> (UC-28 step 1).</summary>
+public class ListCustomerChangePricesQuery : BaseQuery
+{
+    public Guid SubscriptionId { get; set; }
+
+    /// <summary>The customer of the request's session (FR-AU-12).</summary>
+    public Guid CustomerId { get; set; }
+}

@@ -115,3 +115,89 @@ public class AppCustomersController(CommandMediator commandMediator) : Controlle
             .ToActionResult(statusMap: CustomerAreaMessageMap.StatusCodes);
     }
 }
+
+/// <summary>
+///     UC-28: the app changes a subscription of its seller: its price or seats, and its coupon (FR-CP-07). Every request
+///     takes an <c>Idempotency-Key</c>; a repeat within 24 hours returns the first answer (AF-06).
+/// </summary>
+[Route("api/v1/subscriptions")]
+[RoleRequirement((int)CallerKind.App)]
+public class AppSubscriptionsController(CommandMediator commandMediator) : Controller
+{
+    private Guid IntegrationId => HttpContext.GetUser<MonetaCaller>()!.Id;
+
+    /// <summary>
+    ///     Moves a subscription to another price or number of seats: an increase is charged on its default card and
+    ///     applies at once (200), or once a pending charge is confirmed (202); a decrease shows in
+    ///     <c>scheduledPriceId</c> and <c>scheduledQuantity</c> until the renewal (200). 400 for a quantity the price does
+    ///     not allow or nothing asked; 402 when the card is declined or there is none, and nothing changed; 404 for a
+    ///     subscription or price of no app's seller; 409 for a suspended or canceled subscription, or a change awaiting its
+    ///     payment; 422 for a price that cannot be chosen, or a key used for another request.
+    /// </summary>
+    [HttpPost("{id:guid}/change")]
+    [Idempotent]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status402PaymentRequired)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<DataOutput<AppSubscriptionView?>>> Change(Guid id,
+        [FromBody] ChangeAppSubscriptionCommand command)
+    {
+        command.SubscriptionId = id;
+        command.IntegrationId = IntegrationId;
+
+        return (await commandMediator.ExecuteCommandAsync<ChangeAppSubscriptionCommand,
+                SubscriptionChangeCommandOutput>(command))
+            .Select(output => output.Subscription)
+            .ToActionResult(statusMap: SubscriptionChangeMessages.StatusCodes);
+    }
+
+    /// <summary>
+    ///     Sets the subscription's coupon, replacing any other, from its next bill (FR-CP-07). 400 names why the coupon
+    ///     cannot apply: unknown, archived, expired, used up, not for the product, or in another currency (AF-03).
+    /// </summary>
+    [HttpPut("{id:guid}/coupon")]
+    [Idempotent]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<DataOutput<AppSubscriptionView?>>> SetCoupon(Guid id,
+        [FromBody] SetAppSubscriptionCouponCommand command)
+    {
+        command.SubscriptionId = id;
+        command.IntegrationId = IntegrationId;
+
+        return (await commandMediator.ExecuteCommandAsync<SetAppSubscriptionCouponCommand,
+                SubscriptionChangeCommandOutput>(command))
+            .Select(output => output.Subscription)
+            .ToActionResult(statusMap: SubscriptionChangeMessages.StatusCodes);
+    }
+
+    /// <summary>Takes the subscription's coupon off, from its next bill (FR-CP-07).</summary>
+    [HttpDelete("{id:guid}/coupon")]
+    [Idempotent]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<DataOutput<AppSubscriptionView?>>> RemoveCoupon(Guid id) =>
+        (await commandMediator.ExecuteCommandAsync<RemoveAppSubscriptionCouponCommand,
+            SubscriptionChangeCommandOutput>(new RemoveAppSubscriptionCouponCommand
+            {
+                SubscriptionId = id,
+                IntegrationId = IntegrationId
+            }))
+        .Select(output => output.Subscription)
+        .ToActionResult(statusMap: SubscriptionChangeMessages.StatusCodes);
+}

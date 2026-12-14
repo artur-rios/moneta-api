@@ -103,7 +103,8 @@ public sealed record AppSubscriptionView(
         subscription.PublicId, subscription.Customer.PublicId, subscription.Price.PublicId, subscription.Quantity,
         subscription.Coupon?.Code, subscription.Currency, subscription.State, subscription.GivesAccess,
         subscription.CurrentPeriodStart, subscription.CurrentPeriodEnd, subscription.TrialEnd,
-        subscription.CancelAtPeriodEnd, subscription.CanceledAt, subscription.SuspendedAt, scheduledPrice?.PublicId,
+        subscription.CancelAtPeriodEnd, subscription.CanceledAt, subscription.SuspendedAt,
+        (scheduledPrice ?? subscription.ScheduledPrice)?.PublicId,
         subscription.ScheduledQuantity,
         System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(subscription.Metadata, s_json) ?? []);
 }

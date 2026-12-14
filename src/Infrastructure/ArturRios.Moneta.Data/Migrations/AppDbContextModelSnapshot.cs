@@ -99,6 +99,20 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("attempts");
 
+                    b.Property<long?>("ChangePriceId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("change_price_id");
+
+                    b.Property<int?>("ChangeQuantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("change_quantity");
+
+                    b.Property<bool>("ChangeStartsPeriod")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("change_starts_period");
+
                     b.Property<string>("Currency")
                         .IsRequired()
                         .HasMaxLength(3)
@@ -161,6 +175,9 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_bill");
 
+                    b.HasIndex("ChangePriceId")
+                        .HasDatabaseName("ix_bill_change_price_id");
+
                     b.HasIndex("CustomerId")
                         .HasDatabaseName("ix_bill_customer_id");
 
@@ -182,6 +199,11 @@ namespace ArturRios.Moneta.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_bill_subscription_id_period_start")
                         .HasFilter("reason = 'Renewal'");
+
+                    b.HasIndex(new[] { "SubscriptionId" }, "ix_bill_subscription_id_open_change")
+                        .IsUnique()
+                        .HasDatabaseName("ix_bill_subscription_id_open_change")
+                        .HasFilter("reason = 'Change' AND state = 'Open'");
 
                     b.ToTable("bill", null, t =>
                         {
@@ -2057,6 +2079,12 @@ namespace ArturRios.Moneta.Data.Migrations
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Bill", b =>
                 {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Price", "ChangePrice")
+                        .WithMany()
+                        .HasForeignKey("ChangePriceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_bill_price_change_price_id");
+
                     b.HasOne("ArturRios.Moneta.Domain.Entities.Customer", "Customer")
                         .WithMany()
                         .HasForeignKey("CustomerId")
@@ -2076,6 +2104,8 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasForeignKey("SubscriptionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_bill_subscription_subscription_id");
+
+                    b.Navigation("ChangePrice");
 
                     b.Navigation("Customer");
 

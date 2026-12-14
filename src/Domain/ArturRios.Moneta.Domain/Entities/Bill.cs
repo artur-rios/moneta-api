@@ -51,6 +51,17 @@ public class Bill : Entity<long>
 
     public List<BillLine> Lines { get; init; } = [];
 
+    /// <summary>UC-28: for a <see cref="BillReason.Change" /> bill, the price it pays for.</summary>
+    public long? ChangePriceId { get; init; }
+
+    public Price? ChangePrice { get; init; }
+
+    /// <summary>UC-28: for a <see cref="BillReason.Change" /> bill, the quantity it pays for.</summary>
+    public int? ChangeQuantity { get; init; }
+
+    /// <summary>UC-28: the change starts a new period, from <see cref="PeriodStart" /> to <see cref="PeriodEnd" />.</summary>
+    public bool ChangeStartsPeriod { get; init; }
+
     /// <summary>How many times a subscription's bill was charged on its methods: the renewal, then each retry (FR-SB-11).</summary>
     public int Attempts { get; private set; }
 
@@ -122,6 +133,29 @@ public class Bill : Entity<long>
             Lines = lines
         };
     }
+
+    /// <summary>
+    ///     UC-28 step 3: the bill of a change that applies at once, due now. It names the terms it pays for, so a payment
+    ///     confirmed later still applies them.
+    /// </summary>
+    public static Bill ForChange(Subscription subscription, PlanChange change, DateTimeOffset now) => new()
+    {
+        Seller = subscription.Seller,
+        Customer = subscription.Customer,
+        Subscription = subscription,
+        Reason = BillReason.Change,
+        Currency = subscription.Currency,
+        Total = change.Total,
+        DueAt = now,
+        State = BillState.Open,
+        PeriodStart = change.PeriodStart ?? now,
+        PeriodEnd = change.PeriodEnd ?? subscription.CurrentPeriodEnd,
+        Lines = [.. change.Lines],
+        ChangePrice = change.Price,
+        ChangePriceId = change.Price.Id,
+        ChangeQuantity = change.Quantity,
+        ChangeStartsPeriod = change.StartsNewPeriod
+    };
 
     public void MarkPaid(DateTimeOffset now)
     {

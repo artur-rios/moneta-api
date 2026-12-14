@@ -29,7 +29,8 @@ public sealed class Renewals(
     IEmailOutbox outbox,
     IUiLinks links,
     ITransactions transactions,
-    TimeProvider clock)
+    TimeProvider clock,
+    SubscriptionChanges changes)
 {
     /// <summary>The reason a payment fails when only the customer could have authenticated it.</summary>
     public const string NeedsCustomerReason = "needs_customer";
@@ -295,7 +296,7 @@ public sealed class Renewals(
         CancellationToken cancellationToken) =>
         ReadPayments()
             .Where(x => x.State == PaymentState.Pending && x.CreatedAt <= startedBefore &&
-                        x.Bill.Reason == BillReason.Renewal)
+                        (x.Bill.Reason == BillReason.Renewal || x.Bill.Reason == BillReason.Change))
             .OrderBy(x => x.Id).Take(count).ToListAsync(cancellationToken);
 
     /// <summary>
@@ -358,7 +359,7 @@ public sealed class Renewals(
         var accountId = account.Id;
         var payment = await ReadPayments()
             .FirstOrDefaultAsync(x => x.PaymentAccount!.Id == accountId && x.State == PaymentState.Pending &&
-                                      x.Bill.Reason == BillReason.Renewal &&
+                                      (x.Bill.Reason == BillReason.Renewal || x.Bill.Reason == BillReason.Change) &&
                                       (x.CompanyReference == @event.ObjectId || x.PublicId == reference),
                 cancellationToken);
 
@@ -384,6 +385,14 @@ public sealed class Renewals(
     private async Task ApplyAsync(Payment payment, GatewayPaymentStates? state, string? companyReference,
         CancellationToken cancellationToken)
     {
+        // UC-28: a change's charge applies or drops the change, and is never retried on another method.
+        if (payment.Bill.Reason == BillReason.Change)
+        {
+            await changes.SettledAsync(payment, state, companyReference);
+
+            return;
+        }
+
         switch (state)
         {
             case GatewayPaymentStates.Succeeded:
@@ -623,6 +632,9 @@ public sealed class Renewals(
         .Include(x => x.Bill).ThenInclude(x => x.Seller)
         .Include(x => x.Bill).ThenInclude(x => x.Customer)
         .Include(x => x.Bill).ThenInclude(x => x.Lines)
+        .Include(x => x.Bill).ThenInclude(x => x.ChangePrice)
+        .Include(x => x.Bill).ThenInclude(x => x.Subscription!).ThenInclude(x => x.Seller)
+        .Include(x => x.Bill).ThenInclude(x => x.Subscription!).ThenInclude(x => x.ScheduledPrice)
         .Include(x => x.Bill).ThenInclude(x => x.Subscription!).ThenInclude(x => x.Price).ThenInclude(x => x.Product)
         .Include(x => x.Bill).ThenInclude(x => x.Subscription!).ThenInclude(x => x.Customer)
         .Include(x => x.Bill).ThenInclude(x => x.Subscription!).ThenInclude(x => x.Coupon)
