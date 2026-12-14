@@ -95,6 +95,10 @@ namespace ArturRios.Moneta.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
                     b.Property<string>("Currency")
                         .IsRequired()
                         .HasMaxLength(3)
@@ -109,6 +113,10 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.Property<DateTimeOffset>("DueAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("due_at");
+
+                    b.Property<DateTimeOffset?>("NextRetryAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_retry_at");
 
                     b.Property<DateTimeOffset?>("PaidAt")
                         .HasColumnType("timestamp with time zone")
@@ -155,6 +163,10 @@ namespace ArturRios.Moneta.Data.Migrations
 
                     b.HasIndex("CustomerId")
                         .HasDatabaseName("ix_bill_customer_id");
+
+                    b.HasIndex("NextRetryAt")
+                        .HasDatabaseName("ix_bill_next_retry_at")
+                        .HasFilter("next_retry_at IS NOT NULL");
 
                     b.HasIndex("PublicId")
                         .IsUnique()
@@ -1151,6 +1163,11 @@ namespace ArturRios.Moneta.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_payment_payment_account_id_company_reference")
                         .HasFilter("company_reference IS NOT NULL");
+
+                    b.HasIndex("BillId", "Attempt", "PaymentMethodId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_payment_bill_id_attempt_payment_method_id")
+                        .HasFilter("payment_method_id IS NOT NULL");
 
                     b.ToTable("payment", (string)null);
                 });

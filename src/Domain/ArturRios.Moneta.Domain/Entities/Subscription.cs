@@ -195,15 +195,53 @@ public class Subscription : Entity<long>
     /// <summary>UC-26 step 7: the bill of the next period is paid, and the subscription is Active in it.</summary>
     public void Renewed(Bill bill) => EnterPeriod(SubscriptionState.Active, bill);
 
+    /// <summary>
+    ///     BR-36: a suspended subscription whose bill is paid is Active again, with a new period starting on the day
+    ///     of payment, which becomes its renewal day.
+    /// </summary>
+    public void ReactivatedOn(DateTimeOffset now)
+    {
+        State = SubscriptionState.Active;
+        AnchorDay = now.Day;
+        CurrentPeriodStart = now;
+        CurrentPeriodEnd = PeriodEnd(now, Price.Interval, AnchorDay);
+        TrialEnd = null;
+        SuspendedAt = null;
+        SuspensionEndsAt = null;
+    }
+
     /// <summary>UC-26 AF-01 (FR-SB-10): the renewal failed; it still gives access in the period it owes.</summary>
     public void FallPastDue(Bill bill) => EnterPeriod(SubscriptionState.PastDue, bill);
 
     /// <summary>UC-26 AF-04: canceled at the end of the period, without a bill.</summary>
-    public void EndAtPeriodEnd(DateTimeOffset now)
+    public void EndAtPeriodEnd(DateTimeOffset now) => Cancel(now);
+
+    /// <summary>It becomes Canceled: nothing changes it afterwards (FR-SB-29).</summary>
+    public void Cancel(DateTimeOffset now)
     {
         State = SubscriptionState.Canceled;
         CanceledAt = now;
+        CancelAtPeriodEnd = false;
     }
+
+    /// <summary>The days a bill may stay unpaid after its due date before the subscription is suspended (FR-SB-14).</summary>
+    public static readonly TimeSpan SuspendAfter = TimeSpan.FromDays(14);
+
+    /// <summary>FR-SB-14: past due, its bill still unpaid 14 days after <paramref name="billDueAt" />.</summary>
+    public bool DueForSuspension(DateTimeOffset billDueAt, DateTimeOffset now) =>
+        State == SubscriptionState.PastDue && now >= billDueAt + SuspendAfter;
+
+    /// <summary>FR-SB-14, FR-ST-05: suspended for the seller's suspension period, in days.</summary>
+    public void Suspend(DateTimeOffset now, int suspensionDays)
+    {
+        State = SubscriptionState.Suspended;
+        SuspendedAt = now;
+        SuspensionEndsAt = now.AddDays(suspensionDays);
+    }
+
+    /// <summary>FR-SB-15: suspended, and its suspension period has ended.</summary>
+    public bool DueToCancelAfterSuspension(DateTimeOffset now) =>
+        State == SubscriptionState.Suspended && SuspensionEndsAt <= now;
 
     private void EnterPeriod(SubscriptionState state, Bill bill)
     {

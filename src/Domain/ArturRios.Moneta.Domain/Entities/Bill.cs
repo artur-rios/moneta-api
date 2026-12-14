@@ -51,6 +51,15 @@ public class Bill : Entity<long>
 
     public List<BillLine> Lines { get; init; } = [];
 
+    /// <summary>How many times a subscription's bill was charged on its methods: the renewal, then each retry (FR-SB-11).</summary>
+    public int Attempts { get; private set; }
+
+    /// <summary>When the scheduler retries an unpaid subscription bill next (FR-SB-11); none after the last retry.</summary>
+    public DateTimeOffset? NextRetryAt { get; private set; }
+
+    /// <summary>FR-SB-11: the retries, after the due date: 1, 3 and 7 days.</summary>
+    public static readonly TimeSpan[] RetryDelays = [TimeSpan.FromDays(1), TimeSpan.FromDays(3), TimeSpan.FromDays(7)];
+
     /// <summary>
     ///     The bill a checkout's payment pays (FR-CK-24): the price times the quantity and, with a coupon, its discount;
     ///     for a plan, its first period.
@@ -118,10 +127,37 @@ public class Bill : Entity<long>
     {
         State = BillState.Paid;
         PaidAt = now;
+        NextRetryAt = null;
     }
 
-    /// <summary>A checkout's bill whose attempt failed, replaced by the next attempt's.</summary>
-    public void Void() => State = BillState.Void;
+    /// <summary>UC-27 step 1 (BR-34): the renewal's charge failed; the first retry is due a day after the failure.</summary>
+    public void Failed(DateTimeOffset now)
+    {
+        Attempts = 1;
+        NextRetryAt = now + RetryDelays[0];
+    }
+
+    /// <summary>UC-27 step 2: a retry starts; the next one is set, 3 and 7 days after the first failure, or none after the last.</summary>
+    /// <returns>The attempt's number, 2 for the first retry.</returns>
+    public int StartRetry()
+    {
+        if (NextRetryAt is not { } next)
+        {
+            throw new InvalidOperationException("The bill has no retry left.");
+        }
+
+        var firstFailure = next - RetryDelays[Attempts - 1];
+        Attempts++;
+        NextRetryAt = Attempts <= RetryDelays.Length ? firstFailure + RetryDelays[Attempts - 1] : null;
+
+        return Attempts;
+    }
+
+    public void Void()
+    {
+        State = BillState.Void;
+        NextRetryAt = null;
+    }
 
     public void BelongTo(Subscription subscription) => Subscription = subscription;
 }

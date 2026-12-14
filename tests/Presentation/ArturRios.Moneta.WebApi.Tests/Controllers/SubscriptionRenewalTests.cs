@@ -193,4 +193,84 @@ public class SubscriptionRenewalTests(FunctionalFixture fixture) : FunctionalTes
         Assert.Equal(1, await QueryDatabaseAsync(server, context => context.OutgoingEmails
             .CountAsync(x => x.To == _email, Token)));
     }
+
+    // UC-27.
+
+    private static Task<SubscriptionState> StateAsync(WebApiHost<Program> server, long subscriptionId) =>
+        QueryDatabaseAsync(server, context => context.Subscriptions.AsNoTracking()
+            .Where(x => x.Id == subscriptionId).Select(x => x.State).SingleAsync(Token));
+
+    private static Task<Bill> RenewalBillAsync(WebApiHost<Program> server, long subscriptionId) =>
+        QueryDatabaseAsync(server, context => context.Bills.AsNoTracking()
+            .SingleAsync(x => x.SubscriptionId == subscriptionId && x.Reason == BillReason.Renewal, Token));
+
+    [FunctionalFact]
+    public async Task GivenADeclinedRenewal_WhenItsRetrySuspensionAndEndComeDue_ThenItIsSuspendedThenCanceled()
+    {
+        // Given
+        var server = Server();
+        var subscription = await SubscribeAsync(server);
+        Gateway.Script(GatewayOperations.ChargeSavedMethod, GatewayResult<GatewayPayment>.Declined("card_declined"));
+        var failedAt = subscription.CurrentPeriodEnd.AddMinutes(1);
+        await RunAsync(server, new FakeTimeProvider(failedAt));
+        var bill = await RenewalBillAsync(server, subscription.Id);
+        Assert.Equal((1, failedAt.AddDays(1)), (bill.Attempts, bill.NextRetryAt!.Value));
+
+        // When
+        Gateway.Script(GatewayOperations.ChargeSavedMethod, GatewayResult<GatewayPayment>.Declined("card_declined"));
+        await RunAsync(server, new FakeTimeProvider(failedAt.AddDays(1)));
+        var retried = await RenewalBillAsync(server, subscription.Id);
+
+        foreach (var day in new[] { 3, 7 })
+        {
+            Gateway.Script(GatewayOperations.ChargeSavedMethod,
+                GatewayResult<GatewayPayment>.Declined("card_declined"));
+            await RunAsync(server, new FakeTimeProvider(failedAt.AddDays(day)));
+        }
+
+        var suspendedAt = bill.DueAt.AddDays(14);
+        await RunAsync(server, new FakeTimeProvider(suspendedAt));
+        var suspended = await StateAsync(server, subscription.Id);
+        await RunAsync(server, new FakeTimeProvider(suspendedAt.AddDays(30)));
+
+        // Then
+        Assert.Equal((2, failedAt.AddDays(3)), (retried.Attempts, retried.NextRetryAt!.Value));
+        Assert.Equal(SubscriptionState.Suspended, suspended);
+        Assert.Equal(SubscriptionState.Canceled, await StateAsync(server, subscription.Id));
+        Assert.Equal(BillState.Void, (await RenewalBillAsync(server, subscription.Id)).State);
+        Assert.Equal([1, 2, 3, 4], await QueryDatabaseAsync(server, context => context.Payments
+            .Where(x => x.BillId == bill.Id).Select(x => x.Attempt).OrderBy(x => x).ToListAsync(Token)));
+        Assert.Equal([EventTypes.CheckoutPaid, EventTypes.SubscriptionCreated, EventTypes.PaymentFailed,
+            EventTypes.SubscriptionPastDue, EventTypes.PaymentFailed, EventTypes.PaymentFailed,
+            EventTypes.PaymentFailed, EventTypes.SubscriptionSuspended,
+            EventTypes.SubscriptionCanceled], await EventsAsync(server, subscription.SellerId));
+        Assert.Equal(3, await QueryDatabaseAsync(server, context => context.OutgoingEmails
+            .CountAsync(x => x.To == _email, Token)));
+    }
+
+    [FunctionalFact]
+    public async Task GivenACardChargedInARetry_WhenAnotherInstanceChargesItInTheSameRetry_ThenTheDatabaseRefusesIt()
+    {
+        // Given
+        var server = Server();
+        var subscription = await SubscribeAsync(server);
+        Gateway.Script(GatewayOperations.ChargeSavedMethod, GatewayResult<GatewayPayment>.Declined("card_declined"));
+        var failedAt = subscription.CurrentPeriodEnd.AddMinutes(1);
+        await RunAsync(server, new FakeTimeProvider(failedAt));
+        Gateway.Script(GatewayOperations.ChargeSavedMethod, GatewayResult<GatewayPayment>.Declined("card_declined"));
+        await RunAsync(server, new FakeTimeProvider(failedAt.AddDays(1)));
+        await using var scope = server.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var bill = await context.Bills.Include(x => x.Seller).Include(x => x.Customer)
+            .SingleAsync(x => x.SubscriptionId == subscription.Id && x.Reason == BillReason.Renewal, Token);
+        var method = await context.PaymentMethods.Include(x => x.PaymentAccount)
+            .SingleAsync(x => x.Id == subscription.DefaultMethodId, Token);
+
+        // When
+        context.Payments.Add(Payment.Charge(bill, method, 2, failedAt.AddDays(1)));
+        var insert = () => context.SaveChangesAsync(Token);
+
+        // Then
+        await Assert.ThrowsAsync<DbUpdateException>(insert);
+    }
 }

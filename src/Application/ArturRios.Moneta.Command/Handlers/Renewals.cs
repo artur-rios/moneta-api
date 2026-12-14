@@ -94,7 +94,9 @@ public sealed class Renewals(
         var made = await payments.Query().Include(x => x.PaymentMethod).Where(x => x.Bill.Id == billId)
             .ToListAsync(cancellationToken);
 
-        if (bill.State != BillState.Open || made.Any(x => x.State == PaymentState.Pending))
+        // A suspended or canceled subscription is charged only when the customer pays its bill (UC-30).
+        if (bill.State != BillState.Open || made.Any(x => x.State == PaymentState.Pending) ||
+            subscription.State is SubscriptionState.Suspended or SubscriptionState.Canceled)
         {
             return;
         }
@@ -225,9 +227,19 @@ public sealed class Renewals(
         {
             var overdue = subscription.State is SubscriptionState.PastDue or SubscriptionState.Suspended;
 
+            var suspended = subscription.State == SubscriptionState.Suspended;
+
             bill.MarkPaid(now);
             payment?.Succeed(companyReference, now);
-            subscription.Renewed(bill);
+
+            if (suspended)
+            {
+                subscription.ReactivatedOn(now);
+            }
+            else
+            {
+                subscription.Renewed(bill);
+            }
 
             await events.RecordAsync(seller, EventTypes.BillPaid, AppBillView.From(bill), CancellationToken.None);
             await events.RecordAsync(seller, EventTypes.SubscriptionRenewed, AppSubscriptionView.From(subscription),
@@ -251,6 +263,7 @@ public sealed class Renewals(
     /// </summary>
     private async Task FailAsync(Bill bill)
     {
+        var now = clock.GetUtcNow();
         var subscription = bill.Subscription!;
         var email = bill.Customer.Email is null
             ? null
@@ -259,10 +272,12 @@ public sealed class Renewals(
         var failed = await transactions.RunAsync(async () =>
         {
             subscription.FallPastDue(bill);
+            bill.Failed(now);
             await events.RecordAsync(bill.Seller, EventTypes.SubscriptionPastDue,
                 AppSubscriptionView.From(subscription), CancellationToken.None);
 
             return (email is null || (await emails.CreateAsync(email, CancellationToken.None)).Success) &&
+                   (await bills.UpdateAsync(bill, CancellationToken.None)).Success &&
                    (await subscriptions.UpdateAsync(subscription, CancellationToken.None)).Success;
         }, CancellationToken.None);
 
@@ -399,24 +414,40 @@ public sealed class Renewals(
     }
 
     /// <summary>UC-26 AF-04: canceled at the end of its period, its open bills voided; the app and the customer are told.</summary>
-    public async Task EndAsync(Subscription subscription, CancellationToken cancellationToken)
+    public Task EndAsync(Subscription subscription, CancellationToken cancellationToken) =>
+        subscription.DueToEnd(clock.GetUtcNow()) ? CancelAsync(subscription, cancellationToken) : Task.CompletedTask;
+
+    /// <summary>UC-27 step 6 (FR-SB-15): a subscription still suspended at the end of the seller's suspension period.</summary>
+    public Task EndSuspendedAsync(Subscription subscription, CancellationToken cancellationToken) =>
+        subscription.DueToCancelAfterSuspension(clock.GetUtcNow())
+            ? CancelAsync(subscription, cancellationToken)
+            : Task.CompletedTask;
+
+    /// <summary>
+    ///     The subscription becomes Canceled and its open bills are voided; the app gets <c>subscription.canceled</c>
+    ///     and the customer an email (FR-EM-08).
+    /// </summary>
+    private async Task CancelAsync(Subscription subscription, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-
-        if (!subscription.DueToEnd(now))
-        {
-            return;
-        }
-
         var subscriptionId = subscription.Id;
         var open = await bills.Query()
             .Where(x => x.Subscription!.Id == subscriptionId && x.State == BillState.Open)
             .ToListAsync(cancellationToken);
+        var openIds = open.Select(x => x.Id).ToList();
+
+        // A charge whose outcome is unknown may have taken the money: the end waits for it (FR-GW-16).
+        if (await payments.Query().AnyAsync(x => openIds.Contains(x.Bill.Id) && x.State == PaymentState.Pending,
+                cancellationToken))
+        {
+            return;
+        }
+
         var email = subscription.Customer.Email is null ? null : outbox.Queue(SubscriptionEmails.Canceled(subscription));
 
         var ended = await transactions.RunAsync(async () =>
         {
-            subscription.EndAtPeriodEnd(now);
+            subscription.Cancel(now);
 
             foreach (var bill in open)
             {
@@ -436,6 +467,89 @@ public sealed class Renewals(
         }, CancellationToken.None);
 
         if (ended && email is not null)
+        {
+            await outbox.TrySendAsync(email, CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    ///     Up to <paramref name="count" /> past-due subscriptions' renewal bills whose next retry is due and whose last
+    ///     charge is settled, of active sellers (UC-27 step 2, AF-05).
+    /// </summary>
+    public Task<List<Bill>> RetriesDueAsync(DateTimeOffset now, int count, CancellationToken cancellationToken)
+    {
+        var pending = payments.Query().Where(x => x.State == PaymentState.Pending);
+
+        return ReadBills()
+            .Where(x => x.State == BillState.Open && x.Reason == BillReason.Renewal && x.NextRetryAt <= now &&
+                        x.Subscription!.State == SubscriptionState.PastDue &&
+                        x.Seller.State == SellerState.Active &&
+                        !pending.Any(payment => payment.Bill.Id == x.Id))
+            .OrderBy(x => x.Id).Take(count).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
+    ///     UC-27 step 2 (FR-SB-11): a retry charges the default and then the backup method again, under the retry's
+    ///     number; a decline or a company failure is told apart in each payment (FR-GW-14, AF-02).
+    /// </summary>
+    public async Task RetryAsync(Bill bill, CancellationToken cancellationToken)
+    {
+        if (bill.NextRetryAt is not { } due || due > clock.GetUtcNow() || bill.State != BillState.Open)
+        {
+            return;
+        }
+
+        var attempt = bill.StartRetry();
+
+        if ((await bills.UpdateAsync(bill, CancellationToken.None)).Success)
+        {
+            await AdvanceAsync(bill, attempt, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    ///     Up to <paramref name="count" /> past-due subscriptions' renewal bills unpaid 14 days after their due date, of
+    ///     active sellers (UC-27 step 5, AF-05).
+    /// </summary>
+    public Task<List<Bill>> SuspensionsDueAsync(DateTimeOffset now, int count, CancellationToken cancellationToken)
+    {
+        var dueBy = now - Subscription.SuspendAfter;
+
+        return ReadBills()
+            .Where(x => x.State == BillState.Open && x.Reason == BillReason.Renewal && x.DueAt <= dueBy &&
+                        x.Subscription!.State == SubscriptionState.PastDue && x.Seller.State == SellerState.Active)
+            .OrderBy(x => x.Id).Take(count).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
+    ///     UC-27 step 5 (FR-SB-14, FR-EM-08): suspended for the seller's suspension period; the app gets
+    ///     <c>subscription.suspended</c> and the customer an email with the bill's pay link.
+    /// </summary>
+    public async Task SuspendAsync(Bill bill, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var subscription = bill.Subscription!;
+
+        if (bill.State != BillState.Open || !subscription.DueForSuspension(bill.DueAt, now))
+        {
+            return;
+        }
+
+        subscription.Suspend(now, bill.Seller.SuspensionDays);
+        var email = bill.Customer.Email is null
+            ? null
+            : outbox.Queue(SubscriptionEmails.Suspended(bill, links.Bill(bill.PublicId)));
+
+        var suspended = await transactions.RunAsync(async () =>
+        {
+            await events.RecordAsync(bill.Seller, EventTypes.SubscriptionSuspended,
+                AppSubscriptionView.From(subscription), CancellationToken.None);
+
+            return (email is null || (await emails.CreateAsync(email, CancellationToken.None)).Success) &&
+                   (await subscriptions.UpdateAsync(subscription, CancellationToken.None)).Success;
+        }, cancellationToken);
+
+        if (suspended && email is not null)
         {
             await outbox.TrySendAsync(email, CancellationToken.None);
         }
@@ -492,6 +606,16 @@ public sealed class Renewals(
         .Include(x => x.Coupon)
         .Include(x => x.DefaultMethod).ThenInclude(x => x!.PaymentAccount)
         .Include(x => x.BackupMethod).ThenInclude(x => x!.PaymentAccount);
+
+    private IQueryable<Bill> ReadBills() => bills.Query()
+        .Include(x => x.Seller)
+        .Include(x => x.Customer)
+        .Include(x => x.Lines)
+        .Include(x => x.Subscription!).ThenInclude(x => x.Price).ThenInclude(x => x.Product)
+        .Include(x => x.Subscription!).ThenInclude(x => x.Customer)
+        .Include(x => x.Subscription!).ThenInclude(x => x.Coupon)
+        .Include(x => x.Subscription!).ThenInclude(x => x.DefaultMethod).ThenInclude(x => x!.PaymentAccount)
+        .Include(x => x.Subscription!).ThenInclude(x => x.BackupMethod).ThenInclude(x => x!.PaymentAccount);
 
     private IQueryable<Payment> ReadPayments() => payments.Query()
         .Include(x => x.PaymentAccount)

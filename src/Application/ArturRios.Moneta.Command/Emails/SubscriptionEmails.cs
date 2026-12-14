@@ -111,6 +111,46 @@ public static class SubscriptionEmails
                  """);
     }
 
+    /// <summary>FR-EM-08: the subscription was suspended for an unpaid bill, with the link that pays it.</summary>
+    /// <param name="bill">With its seller, customer and subscription's price's product loaded.</param>
+    public static EmailMessage Suspended(Bill bill, Uri payLink)
+    {
+        var customer = bill.Customer;
+        var portuguese = InPortuguese(customer);
+        var seller = bill.Seller.Name;
+        var plan = bill.Subscription!.Price.Product.Name;
+        var amount = Amount(bill.Total, bill.Currency, portuguese);
+        var end = Date(bill.Subscription.SuspensionEndsAt!.Value, portuguese);
+
+        return portuguese
+            ? new EmailMessage(customer.Email!, $"{seller}: sua assinatura de {plan} foi suspensa",
+                $"""
+                 Olá{Greeting(customer)},
+
+                 Sua assinatura de {plan} foi suspensa porque a fatura de {amount} continua em aberto.
+
+                 Pague a fatura por este link para reativá-la:
+                 {payLink}
+
+                 Sem pagamento, a assinatura é cancelada em {end}.
+
+                 {seller}
+                 """)
+            : new EmailMessage(customer.Email!, $"{seller}: your {plan} subscription was suspended",
+                $"""
+                 Hello{Greeting(customer)},
+
+                 Your {plan} subscription was suspended because its bill of {amount} is still unpaid.
+
+                 Pay the bill at this link to reactivate it:
+                 {payLink}
+
+                 Unpaid, the subscription is canceled on {end}.
+
+                 {seller}
+                 """);
+    }
+
     /// <summary>FR-EM-08: the subscription was canceled.</summary>
     /// <param name="subscription">With its seller, customer and price's product loaded.</param>
     public static EmailMessage Canceled(Subscription subscription)
