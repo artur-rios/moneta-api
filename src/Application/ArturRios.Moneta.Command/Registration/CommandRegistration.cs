@@ -159,6 +159,10 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<CancelCheckoutCommand, CheckoutCommandOutput>,
             CancelCheckoutCommandHandler>();
 
+        // UC-26.
+        services.AddScoped<Renewals>();
+        services.AddScoped<IScheduledJob, RenewSubscriptionsJob>();
+
         // UC-09.
         services.AddScoped<ICommandHandlerAsync<ChangePaymentOrdersCommand, PaymentOrdersCommandOutput>,
             ChangePaymentOrdersCommandHandler>();

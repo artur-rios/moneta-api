@@ -132,3 +132,23 @@ public sealed record AppBillView(
         bill.PeriodStart, bill.PeriodEnd, [.. bill.Lines.Select(line => new AppBillLine(line.Description,
             line.Quantity, line.Amount))]);
 }
+
+/// <summary>The App API's Payment (§5.11).</summary>
+public sealed record AppPaymentView(
+    Guid Id,
+    Guid BillId,
+    PaymentKind Method,
+    long Amount,
+    string Currency,
+    PaymentState State,
+    PaymentFailureKind? FailureKind,
+    string? FailureReason,
+    int Attempt,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? SettledAt)
+{
+    /// <param name="payment">With its bill loaded.</param>
+    public static AppPaymentView From(Payment payment) => new(payment.PublicId, payment.Bill.PublicId, payment.Method,
+        payment.Amount, payment.Bill.Currency, payment.State, payment.FailureKind, payment.FailureReason,
+        payment.Attempt, payment.CreatedAt, payment.SettledAt);
+}

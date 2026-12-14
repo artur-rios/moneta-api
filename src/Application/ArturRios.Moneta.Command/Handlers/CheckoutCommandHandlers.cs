@@ -16,7 +16,7 @@ namespace ArturRios.Moneta.Command.Handlers;
 /// <summary>
 ///     UC-19 steps 3 to 7: an app opens a checkout for one of its seller's prices (FR-CK-01 – FR-CK-05). Everything it
 ///     names is looked up in the key's seller only, and another seller's record is answered as unknown (FR-AU-06,
-///     FR-AU-07). A customer given by email is resolved when the checkout is paid (FR-CK-22).
+///     FR-AU-07). A customer given by email is resolved when a payment starts (FR-CK-22).
 /// </summary>
 public class OpenCheckoutCommandHandler(
     AppAccess access,

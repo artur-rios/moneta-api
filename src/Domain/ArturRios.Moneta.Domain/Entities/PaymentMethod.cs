@@ -40,6 +40,16 @@ public class PaymentMethod : Entity<long>
 
     public DateTimeOffset CreatedAt { get; init; }
 
+    /// <summary>
+    ///     Whether it can be charged: not reported unusable (FR-PM-09), and its account not removed (FR-PA-11). The first
+    ///     release charges cards only.
+    /// </summary>
+    public bool Usable => State == SavedMethodState.Usable && Kind == SavedMethodKind.Card &&
+                          PaymentAccount.State == PaymentAccountState.Active;
+
+    /// <summary>FR-PM-09: its company reports it revoked or no longer chargeable.</summary>
+    public void MarkUnusable() => State = SavedMethodState.Unusable;
+
     public static PaymentMethod Card(Customer customer, PaymentAccount account, string token, string customerToken,
         string brand, string last4, int expiryMonth, int expiryYear, string? issuerCountry, DateTimeOffset now) => new()
         {

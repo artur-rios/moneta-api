@@ -65,4 +65,6 @@ public sealed class TestLinks : IUiLinks
     public Uri Invitation(string token) => throw new NotSupportedException();
 
     public Uri Checkout(Guid checkoutId) => new($"https://ui.example.com/checkout/{checkoutId}");
+
+    public Uri Bill(Guid billId) => new($"https://ui.example.com/bills/{billId}");
 }

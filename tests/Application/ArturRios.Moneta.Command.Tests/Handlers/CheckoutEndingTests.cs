@@ -67,6 +67,9 @@ public class CheckoutEndingTests
     private CheckoutPayments Payments() => new(Pages(), _checkouts, _customers, _methods, _subscriptions, _bills,
         _payments, _gateways, _events, new TestLinks(), new TestTransactions(), _clock);
 
+    private Renewals Renewals() => new(_subscriptions, _bills, _payments, new AsyncFakeRepository<OutgoingEmail, long>(),
+        _gateways, _events, new RecordingOutbox(), new TestLinks(), new TestTransactions(), _clock);
+
     private CheckoutEndings Endings() => new(_checkouts, _events, new TestLinks(), new TestTransactions());
 
     private async Task<Checkout> OpenAsync(Integration? integration = null, int? trial = null)
@@ -115,7 +118,7 @@ public class CheckoutEndingTests
             }, Ct);
 
     private Task<DataOutput<NotificationCommandOutput?>> Receive(GatewayNotification notification) =>
-        new ReceiveNotificationCommandHandler(_accounts, _notifications, _gateways, Payments(), _clock,
+        new ReceiveNotificationCommandHandler(_accounts, _notifications, _gateways, Payments(), Renewals(), _clock,
                 NullLogger<ReceiveNotificationCommandHandler>.Instance)
             .HandleAsync(new ReceiveNotificationCommand
             {
