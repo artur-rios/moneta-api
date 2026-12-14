@@ -99,3 +99,19 @@ public class RemoveWebhookEndpointCommand : BaseCommand
     [JsonIgnore]
     public Guid ActingIdentityId { get; set; }
 }
+
+/// <summary><c>POST /api/sellers/{sellerId}/integrations/{id}/events/{eventId}/resend</c> (UC-15 step 6).</summary>
+public class ResendEventCommand : BaseCommand
+{
+    [JsonIgnore]
+    public Guid SellerId { get; set; }
+
+    [JsonIgnore]
+    public Guid IntegrationId { get; set; }
+
+    [JsonIgnore]
+    public Guid EventId { get; set; }
+
+    [JsonIgnore]
+    public Guid ActingIdentityId { get; set; }
+}

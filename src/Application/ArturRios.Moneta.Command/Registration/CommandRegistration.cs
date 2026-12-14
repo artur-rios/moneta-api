@@ -119,6 +119,10 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<RemoveWebhookEndpointCommand, WebhookEndpointCommandOutput>,
             RemoveWebhookEndpointCommandHandler>();
 
+        // UC-15.
+        services.AddScoped<ICommandHandlerAsync<ResendEventCommand, DeliveryCommandOutput>,
+            ResendEventCommandHandler>();
+
         // UC-09.
         services.AddScoped<ICommandHandlerAsync<ChangePaymentOrdersCommand, PaymentOrdersCommandOutput>,
             ChangePaymentOrdersCommandHandler>();

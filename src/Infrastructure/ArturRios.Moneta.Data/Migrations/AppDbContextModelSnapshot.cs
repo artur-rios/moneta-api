@@ -222,6 +222,52 @@ namespace ArturRios.Moneta.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Event", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<long>("SellerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("seller_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_event");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_event_public_id");
+
+                    b.HasIndex("SellerId")
+                        .HasDatabaseName("ix_event_seller_id");
+
+                    b.ToTable("event", (string)null);
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.FormerMember", b =>
                 {
                     b.Property<long>("Id")
@@ -923,6 +969,77 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.ToTable("seller_invitation", (string)null);
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.WebhookDelivery", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("EventId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("event_id");
+
+                    b.Property<long>("IntegrationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("integration_id");
+
+                    b.Property<DateTimeOffset?>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_attempt_at");
+
+                    b.Property<int?>("LastDurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_duration_ms");
+
+                    b.Property<int?>("LastStatusCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_status_code");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.HasKey("Id")
+                        .HasName("pk_webhook_delivery");
+
+                    b.HasIndex("EventId")
+                        .HasDatabaseName("ix_webhook_delivery_event_id");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_webhook_delivery_public_id");
+
+                    b.HasIndex("IntegrationId", "CreatedAt")
+                        .HasDatabaseName("ix_webhook_delivery_integration_id_created_at");
+
+                    b.HasIndex("State", "NextAttemptAt")
+                        .HasDatabaseName("ix_webhook_delivery_state_next_attempt_at");
+
+                    b.ToTable("webhook_delivery", (string)null);
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.WebhookEndpoint", b =>
                 {
                     b.Property<long>("IntegrationId")
@@ -1005,6 +1122,18 @@ namespace ArturRios.Moneta.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_coupon_seller_seller_id");
+
+                    b.Navigation("Seller");
+                });
+
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Event", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Seller", "Seller")
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_event_seller_seller_id");
 
                     b.Navigation("Seller");
                 });
@@ -1129,6 +1258,27 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasConstraintName("fk_seller_invitation_outgoing_emails_outgoing_email_id");
 
                     b.Navigation("OutgoingEmail");
+                });
+
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.WebhookDelivery", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Event", "Event")
+                        .WithMany()
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_webhook_delivery_event_event_id");
+
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Integration", "Integration")
+                        .WithMany()
+                        .HasForeignKey("IntegrationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_webhook_delivery_integration_integration_id");
+
+                    b.Navigation("Event");
+
+                    b.Navigation("Integration");
                 });
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.WebhookEndpoint", b =>

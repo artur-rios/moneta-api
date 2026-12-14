@@ -27,3 +27,9 @@ public class WebhookEndpointCommandOutput : CommandOutput
     /// <summary>The signing secret, only in the answer that generates it: the first set, or a replacement.</summary>
     public string? Secret { get; init; }
 }
+
+/// <summary>The delivery an event was queued in for resending (FR-EV-11).</summary>
+public class DeliveryCommandOutput : CommandOutput
+{
+    public WebhookDeliveryView? Delivery { get; init; }
+}

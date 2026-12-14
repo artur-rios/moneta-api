@@ -116,6 +116,14 @@ All notable changes to this project are documented here. The format follows
   secret, the old one signing nothing more; and `DELETE …/webhook-endpoint` removes it, for Owners and Admins of an
   active seller. The secret is stored encrypted and moves to a new master key with `--rotate-secrets`; the
   integrations list shows each endpoint's address, never its secret; deleting an integration removes its endpoint.
+- Events delivered to apps (UC-15, moneta-docs#19): events of the §5.9 types are recorded with the change they report,
+  with a delivery to each of the seller's integrations that has an endpoint; the `deliver-webhooks` scheduler job
+  claims the due ones with `FOR UPDATE SKIP LOCKED`, POSTs the event signed under Standard Webhooks (`webhook-id`,
+  `webhook-timestamp`, `webhook-signature`) to public addresses only, without following redirects, and retries a
+  non-2xx answer or none after 1 min, 5 min, 30 min, 2 h, 5 h, 10 h, 14 h, 20 h and 20 h before giving it up; a
+  deleted integration or removed endpoint stops its retries. `GET …/integrations/{id}/deliveries` lists the latest
+  100 for any member, and `POST …/integrations/{id}/events/{eventId}/resend` queues an event again, with its same
+  identifier, for Owners and Admins (`202`).
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 

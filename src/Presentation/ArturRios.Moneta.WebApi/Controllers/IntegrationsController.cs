@@ -15,8 +15,9 @@ using Microsoft.AspNetCore.Mvc;
 namespace ArturRios.Moneta.WebApi.Controllers;
 
 /// <summary>
-///     A seller's integrations, one per app, their API keys (UC-13) and webhook endpoints (UC-14): read by any member;
-///     changed by its Owners and Admins. A key or a signing secret is shown in full only in the answer that creates it.
+///     A seller's integrations, one per app, their API keys (UC-13), webhook endpoints (UC-14) and deliveries (UC-15):
+///     read by any member; changed by its Owners and Admins. A key or a signing secret is shown in full only in the
+///     answer that creates it.
 /// </summary>
 [Route("api/sellers/{sellerId:guid}/integrations")]
 [RoleRequirement((int)CallerKind.Member, (int)CallerKind.PlatformAdmin)]
@@ -156,4 +157,35 @@ public class IntegrationsController(CommandMediator commandMediator, QueryMediat
                 IntegrationId = integrationId,
                 ActingIdentityId = Caller
             })).ToActionResult(statusMap: WebhookEndpointMessageMap.StatusCodes);
+
+    /// <summary>
+    ///     The integration's latest 100 deliveries, newest first: each event's type, where its delivery stands, its
+    ///     attempts, and the last one's time, status code and duration.
+    /// </summary>
+    [HttpGet("{integrationId:guid}/deliveries")]
+    [ProducesResponseType<DataOutput<DeliveriesQueryOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<DeliveriesQueryOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<DeliveriesQueryOutput>>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DataOutput<DeliveriesQueryOutput?>>> Deliveries(Guid sellerId, Guid integrationId) =>
+        (await queryMediator.ExecuteQueryAsync<ListDeliveriesQuery, DeliveriesQueryOutput>(
+            new ListDeliveriesQuery { SellerId = sellerId, IntegrationId = integrationId, IdentityId = Caller },
+            HttpContext.RequestAborted)).ToActionResult(statusMap: DeliveryMessageMap.StatusCodes);
+
+    /// <summary>
+    ///     Sends the event to the integration again (202): the scheduler delivers it within a minute, with the event's
+    ///     same identifier, so the app can tell it already acted on it.
+    /// </summary>
+    [HttpPost("{integrationId:guid}/events/{eventId:guid}/resend")]
+    [ProducesResponseType<DataOutput<DeliveryCommandOutput>>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<DataOutput<DeliveryCommandOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<DeliveryCommandOutput>>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DataOutput<DeliveryCommandOutput?>>> Resend(Guid sellerId, Guid integrationId,
+        Guid eventId) =>
+        (await commandMediator.ExecuteCommandAsync<ResendEventCommand, DeliveryCommandOutput>(new ResendEventCommand
+        {
+            SellerId = sellerId,
+            IntegrationId = integrationId,
+            EventId = eventId,
+            ActingIdentityId = Caller
+        })).ToActionResult(statusMap: DeliveryMessageMap.StatusCodes);
 }

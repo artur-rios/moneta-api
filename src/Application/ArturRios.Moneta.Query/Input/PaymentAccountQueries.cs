@@ -49,3 +49,14 @@ public class ListIntegrationsQuery : BaseQuery
     /// <summary>The caller's Heimdall identity, who must be a member of the seller.</summary>
     public Guid IdentityId { get; set; }
 }
+
+/// <summary><c>GET /api/sellers/{sellerId}/integrations/{id}/deliveries</c> (UC-15 step 6).</summary>
+public class ListDeliveriesQuery : BaseQuery
+{
+    public Guid SellerId { get; set; }
+
+    public Guid IntegrationId { get; set; }
+
+    /// <summary>The caller's Heimdall identity, who must be a member of the seller.</summary>
+    public Guid IdentityId { get; set; }
+}
