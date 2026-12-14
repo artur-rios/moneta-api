@@ -32,3 +32,9 @@ public class BillPageQueryOutput : QueryOutput
 {
     public BillPageView Bill { get; init; } = null!;
 }
+
+/// <summary>The customer's saved methods; the controller answers with the list as <c>data</c>.</summary>
+public class CustomerMethodsQueryOutput : QueryOutput
+{
+    public IReadOnlyList<CustomerMethodView> Methods { get; init; } = [];
+}

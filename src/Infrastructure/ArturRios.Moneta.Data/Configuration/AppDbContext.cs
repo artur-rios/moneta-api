@@ -57,6 +57,8 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
 
     public DbSet<PaymentMethod> PaymentMethods => Set<PaymentMethod>();
 
+    public DbSet<MethodSetup> MethodSetups => Set<MethodSetup>();
+
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
 
     public DbSet<Bill> Bills => Set<Bill>();
@@ -101,6 +103,7 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
         modelBuilder.Entity<Bill>().Configure();
         modelBuilder.Entity<BillLine>().Configure();
         modelBuilder.Entity<Payment>().Configure();
+        modelBuilder.Entity<MethodSetup>().Configure();
         modelBuilder.Entity<CompanyNotification>().Configure();
         modelBuilder.Entity<SessionLink>().Configure();
         modelBuilder.Entity<CustomerSession>().Configure();

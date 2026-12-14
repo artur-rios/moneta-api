@@ -162,3 +162,21 @@ public class GetBillPageQueryHandler(IAsyncReadOnlyRepository<Bill, long> bills)
                 .WithMessage(BillPaymentMessages.Retrieved);
     }
 }
+
+/// <summary>UC-31: the session's customer reads their saved payment methods, newest first (FR-PM-04, FR-AU-12).</summary>
+public class ListCustomerMethodsQueryHandler(IAsyncReadOnlyRepository<PaymentMethod, long> methods)
+    : IQueryHandlerAsync<ListCustomerMethodsQuery, CustomerMethodsQueryOutput>
+{
+    public async Task<DataOutput<CustomerMethodsQueryOutput?>> HandleAsync(ListCustomerMethodsQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var found = await methods.Query().AsNoTracking()
+            .Where(x => x.Customer.PublicId == query.CustomerId && x.Customer.DeletedAt == null)
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+        return DataOutput<CustomerMethodsQueryOutput?>.New
+            .WithData(new CustomerMethodsQueryOutput { Methods = [.. found.Select(CustomerMethodView.From)] })
+            .WithMessage(PaymentMethodMessages.Listed);
+    }
+}

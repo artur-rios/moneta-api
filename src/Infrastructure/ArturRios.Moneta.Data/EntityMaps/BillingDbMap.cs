@@ -104,6 +104,27 @@ internal static class BillingDbMap
         bill.Property(x => x.PayFailedAccountIds).IsRequired().HasColumnType("bigint[]").HasDefaultValueSql("'{}'");
     }
 
+    /// <summary>UC-31: a card being added for a subscription, found again by its confirmation (FR-GW-17).</summary>
+    public static void Configure(this EntityTypeBuilder<MethodSetup> setup)
+    {
+        setup.ToTable("method_setup");
+        setup.HasKey(x => x.Id);
+        setup.Property(x => x.PublicId).IsRequired();
+        setup.HasIndex(x => x.PublicId).IsUnique();
+        setup.Property(x => x.Currency).IsRequired().HasMaxLength(3).IsFixedLength();
+        setup.Property(x => x.ConfirmationId).HasMaxLength(255);
+        setup.HasIndex(x => x.ConfirmationId);
+        setup.Property(x => x.FailedAccountIds).IsRequired().HasColumnType("bigint[]").HasDefaultValueSql("'{}'");
+        setup.Property(x => x.CreatedAt).IsRequired();
+        setup.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        setup.HasOne(x => x.Subscription).WithMany().HasForeignKey(x => x.SubscriptionId)
+            .OnDelete(DeleteBehavior.Restrict);
+        setup.HasOne(x => x.PaymentAccount).WithMany().HasForeignKey(x => x.PaymentAccountId)
+            .OnDelete(DeleteBehavior.Restrict);
+        setup.HasOne(x => x.PaymentMethod).WithMany().HasForeignKey(x => x.PaymentMethodId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+
     public static void Configure(this EntityTypeBuilder<BillLine> line)
     {
         line.ToTable("bill_line");
