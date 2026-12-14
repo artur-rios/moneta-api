@@ -18,6 +18,16 @@ public class CreateSessionLinkCommand : BaseCommand
     public Guid IntegrationId { get; set; }
 }
 
+/// <summary><c>POST /api/customer-area/{sellerId}/links</c> (UC-38 step 1, FR-CA-02).</summary>
+public class RequestSessionLinkCommand : BaseCommand
+{
+    public string? Email { get; set; }
+
+    /// <summary>The seller whose customer area the customer is signing in to, from the path.</summary>
+    [JsonIgnore]
+    public Guid SellerId { get; set; }
+}
+
 /// <summary><c>POST /api/customer-area/sessions</c> (UC-37 step 4, FR-CA-03).</summary>
 public class OpenCustomerSessionCommand : BaseCommand
 {

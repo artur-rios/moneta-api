@@ -410,6 +410,6 @@ public class OpenCheckoutCommandHandlerTests
 
         public Uri Bill(Guid billId) => throw new NotSupportedException();
 
-        public Uri CustomerAreaLink(string token) => throw new NotSupportedException();
+        public Uri CustomerAreaLink(string token, Guid sellerId) => throw new NotSupportedException();
     }
 }

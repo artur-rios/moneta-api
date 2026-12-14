@@ -13,3 +13,12 @@ public class CreateSessionLinkCommandValidator : AbstractValidator<CreateSession
             .When(command => command.ReturnUrl is not null)
             .WithMessage(CustomerAreaMessages.ReturnUrlInvalid);
 }
+
+/// <summary>UC-38 AF-03: a bare address, as invitations take.</summary>
+public class RequestSessionLinkCommandValidator : AbstractValidator<RequestSessionLinkCommand>
+{
+    public RequestSessionLinkCommandValidator() =>
+        RuleFor(command => command.Email)
+            .Must(email => !string.IsNullOrWhiteSpace(email) && InviteSellerCommandValidator.IsAddress(email))
+            .WithMessage(CustomerAreaMessages.EmailInvalid);
+}

@@ -170,6 +170,11 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<OpenCustomerSessionCommand, CustomerSessionCommandOutput>,
             OpenCustomerSessionCommandHandler>();
 
+        // UC-38.
+        services.AddScoped<IValidator<RequestSessionLinkCommand>, RequestSessionLinkCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<RequestSessionLinkCommand, SessionLinkCommandOutput>,
+            RequestSessionLinkCommandHandler>();
+
         // UC-09.
         services.AddScoped<ICommandHandlerAsync<ChangePaymentOrdersCommand, PaymentOrdersCommandOutput>,
             ChangePaymentOrdersCommandHandler>();

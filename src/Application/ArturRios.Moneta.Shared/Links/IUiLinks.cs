@@ -12,6 +12,9 @@ public interface IUiLinks
     /// <summary>A bill's pay link, which opens that bill alone (FR-SB-17, §5.8).</summary>
     Uri Bill(Guid billId);
 
-    /// <summary>A session link's page, which opens the customer area with the link's token (FR-CA-01, FR-CA-03).</summary>
-    Uri CustomerAreaLink(string token);
+    /// <summary>
+    ///     A session link's page, which opens the customer area with the link's token (FR-CA-01, FR-CA-03). It names the
+    ///     seller too, so a link no longer usable can offer to email another (UC-38 AF-02).
+    /// </summary>
+    Uri CustomerAreaLink(string token, Guid sellerId);
 }

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using ArturRios.Jwt;
 using ArturRios.Moneta.Data.Configuration;
 using ArturRios.Moneta.Domain;
@@ -19,7 +20,10 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArturRios.Moneta.WebApi.Tests.Controllers;
 
-/// <summary>UC-37: an app's session link opens the customer's area once, and the session's token reaches the API.</summary>
+/// <summary>
+///     UC-37: an app's session link opens the customer's area once, and the session's token reaches the API. UC-38: a
+///     customer asks for the link by email.
+/// </summary>
 public class CustomerAreaSessionTests(FunctionalFixture fixture) : FunctionalTest(fixture)
 {
     private readonly Guid _person = Guid.NewGuid();
@@ -286,5 +290,112 @@ public class CustomerAreaSessionTests(FunctionalFixture fixture) : FunctionalTes
             (await AskAsync(server, suspended.Key, suspended.Customer.PublicId)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,
             (await AskAsync(server, shop.Key, shop.Customer.PublicId, "http://app.example.com/")).StatusCode);
+    }
+
+    // UC-38.
+
+    private static Task<HttpResponseMessage> RequestAsync(WebApiHost<Program> server, Guid sellerId, string email) =>
+        SendAsync(server, $"/api/customer-area/{sellerId}/links", null, new { email });
+
+    private (string To, string Subject, string Link) Emailed()
+    {
+        var sent = JsonDocument.Parse(Assert.Single(Fixture.Hermes.Bodies)).RootElement;
+        var body = sent.GetProperty("body").GetString()!;
+        var link = body.Split('\n').Select(x => x.Trim()).Single(x => x.StartsWith("https://"));
+
+        return (sent.GetProperty("to").GetString()!, sent.GetProperty("subject").GetString()!, link);
+    }
+
+    [FunctionalFact]
+    public async Task GivenACustomer_WhenTheyAskForALinkByEmailAndOpenIt_ThenTheirAreaOpens()
+    {
+        // Given
+        var server = StartServer();
+        var shop = await ShopAsync(server);
+
+        // When (steps 1 to 4)
+        var asked = await RequestAsync(server, shop.Seller.PublicId, shop.Customer.Email!.ToUpperInvariant());
+        var emailed = Emailed();
+        var opened = await OpenAsync(server, new Uri(emailed.Link).Segments[^1]);
+
+        // Then
+        Assert.Equal(HttpStatusCode.Accepted, asked.StatusCode);
+        Assert.Equal((shop.Customer.Email, $"{shop.Seller.Name}: seu link de acesso"), (emailed.To, emailed.Subject));
+        Assert.StartsWith("https://moneta.functional.test/customer-area/link/", emailed.Link);
+        Assert.EndsWith($"?seller={shop.Seller.PublicId}", emailed.Link);
+        var queued = await QueryDatabaseAsync(server, context => context.OutgoingEmails.AsNoTracking()
+            .Where(x => x.To == shop.Customer.Email).ToListAsync(Token));
+        Assert.Equal(OutgoingEmailState.Sent, Assert.Single(queued).State);
+
+        Assert.Equal(HttpStatusCode.Created, opened.StatusCode);
+        var session = await DataAsync(opened);
+        Assert.Equal(shop.Customer.PublicId, session.GetProperty("customerId").GetGuid());
+        Assert.Equal(JsonValueKind.Null, session.GetProperty("returnUrl").ValueKind);
+    }
+
+    private static async Task<string> WithoutTimestampAsync(HttpResponseMessage response)
+    {
+        var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(Token))!.AsObject();
+        body.Remove("timestamp");
+
+        return body.ToJsonString();
+    }
+
+    [FunctionalFact]
+    public async Task GivenAnEmailThatIsNotTheSellersCustomers_WhenAskedFor_ThenTheAnswerIsTheSameAndNothingIsSent()
+    {
+        // AF-01 (FR-CA-02)
+        var server = StartServer();
+        var shop = await ShopAsync(server);
+        var other = await ShopAsync(server);
+
+        var known = await RequestAsync(server, shop.Seller.PublicId, shop.Customer.Email!);
+        Fixture.Hermes.Reset();
+        var unknown = await RequestAsync(server, shop.Seller.PublicId, $"nobody.{Guid.NewGuid():N}@example.com");
+        var otherSellers = await RequestAsync(server, shop.Seller.PublicId, other.Customer.Email!);
+        var noSeller = await RequestAsync(server, Guid.NewGuid(), shop.Customer.Email!);
+
+        var expected = await WithoutTimestampAsync(known);
+        foreach (var answer in new[] { unknown, otherSellers, noSeller })
+        {
+            Assert.Equal(HttpStatusCode.Accepted, answer.StatusCode);
+            Assert.Equal(expected, await WithoutTimestampAsync(answer));
+        }
+
+        Assert.Empty(Fixture.Hermes.Bodies);
+        Assert.Equal(0, await QueryDatabaseAsync(server, context => context.SessionLinks
+            .CountAsync(x => x.CustomerId == other.Customer.Id, Token)));
+    }
+
+    [FunctionalFact]
+    public async Task GivenAnInvalidAddress_WhenAskedFor_ThenAValidOneIsAskedFor()
+    {
+        // AF-03
+        var server = StartServer();
+
+        var answer = await RequestAsync(server, Guid.NewGuid(), "not-an-address");
+
+        Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
+        Assert.Contains("Enter a valid email address.", await answer.Content.ReadAsStringAsync(Token));
+    }
+
+    [FunctionalFact]
+    public async Task GivenOneEmailAskedForFiveTimes_WhenAskedAgainFromAnotherSeller_ThenItWaits()
+    {
+        // NFR-11: an email's budget, whoever asks and whether or not it is a customer's.
+        var server = StartServer();
+        var shop = await ShopAsync(server);
+
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(HttpStatusCode.Accepted,
+                (await RequestAsync(server, shop.Seller.PublicId, shop.Customer.Email!)).StatusCode);
+        }
+
+        var refused = await RequestAsync(server, Guid.NewGuid(), shop.Customer.Email!);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Equal("300", refused.Headers.GetValues("Retry-After").Single());
+        Assert.Equal(5, Fixture.Hermes.Bodies.Count);
     }
 }

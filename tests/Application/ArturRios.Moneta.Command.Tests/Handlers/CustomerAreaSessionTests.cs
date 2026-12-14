@@ -8,13 +8,17 @@ using ArturRios.Moneta.Domain.Enums;
 using ArturRios.Moneta.Shared.Apps;
 using ArturRios.Moneta.Shared.Customers;
 using ArturRios.Moneta.Shared.Messages;
+using ArturRios.Moneta.Shared.RateLimiting;
 using ArturRios.Util.Test.Attributes;
 using ArturRios.Util.Test.Mock;
 using Microsoft.Extensions.Time.Testing;
 
 namespace ArturRios.Moneta.Command.Tests.Handlers;
 
-/// <summary>UC-37: an app asks for a customer's session link, and the link opens the customer area once.</summary>
+/// <summary>
+///     UC-37: an app asks for a customer's session link, and the link opens the customer area once. UC-38: a customer
+///     asks for one by email.
+/// </summary>
 public class CustomerAreaSessionTests
 {
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2027, 3, 10, 12, 0, 0, TimeSpan.Zero));
@@ -22,6 +26,9 @@ public class CustomerAreaSessionTests
     private readonly AsyncFakeRepository<Customer, long> _customers = new();
     private readonly AsyncFakeRepository<SessionLink, long> _links = new();
     private readonly FakeSessions _sessions = new();
+    private readonly AsyncFakeRepository<OutgoingEmail, long> _emails = new();
+    private readonly RecordingOutbox _outbox = new();
+    private readonly FakeLimiter _limiter = new();
     private readonly CustomerSessionLimits _limits = new(TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30));
     private readonly Seller _seller;
     private readonly Integration _integration;
@@ -57,6 +64,22 @@ public class CustomerAreaSessionTests
             Opened.Add(link);
 
             return Task.FromResult<string?>($"session-{Opened.Count}");
+        }
+    }
+
+    private sealed class FakeLimiter : ITargetRateLimiter
+    {
+        public List<(string Scope, string Target)> Acquired { get; } = [];
+
+        public bool Spent { get; set; }
+
+        public TimeSpan Window => TimeSpan.FromMinutes(15);
+
+        public bool TryAcquire(string scope, string target)
+        {
+            Acquired.Add((scope, target));
+
+            return !Spent;
         }
     }
 
@@ -231,5 +254,124 @@ public class CustomerAreaSessionTests
 
         Assert.Equal([CustomerAreaMessages.LinkRefused], output.Errors);
         Assert.Empty(_sessions.Opened);
+    }
+
+    // UC-38.
+
+    private RequestSessionLinkCommandHandler Request() => new(_customers, _links, _emails, _outbox,
+        new RequestSessionLinkCommandValidator(), _limiter, new TestLinks(), _limits, new TestTransactions(), _clock);
+
+    private RequestSessionLinkCommand Requested(string email = "ada@example.com", Guid? sellerId = null) =>
+        new() { Email = email, SellerId = sellerId ?? _seller.PublicId };
+
+    [UnitFact]
+    public async Task GivenACustomersEmail_WhenTheyAskForALink_ThenItIsEmailedInTheirLanguageInTheSellersName()
+    {
+        // When (steps 1 to 3)
+        var output = await Request().HandleAsync(Requested(" ADA@Example.com "), Token);
+
+        // Then
+        Assert.True(output.Success, string.Join(", ", output.Errors));
+        Assert.Equal([CustomerAreaMessages.LinkRequested], output.Messages);
+        var link = Assert.Single(_links.Query());
+        Assert.Equal((_customer.Id, (string?)null, _clock.GetUtcNow().AddMinutes(15)),
+            (link.CustomerId, link.ReturnUrl, link.ExpiresAt));
+        var email = Assert.Single(_outbox.Queued);
+        Assert.Equal(("ada@example.com", "Alpha: seu link de acesso"), (email.To, email.Subject));
+        var url = email.Body.Split('\n').Select(x => x.Trim()).Single(x => x.StartsWith("https://"));
+        Assert.Equal(link.TokenHash, InvitationTokens.Hash(new Uri(url).Segments[^1]));
+        Assert.EndsWith($"?seller={_seller.PublicId}", url);
+        Assert.Contains("15 minutos", email.Body);
+        Assert.Single(_emails.Query());
+        Assert.Single(_outbox.Tried);
+        Assert.Equal([("customer-link", " ADA@Example.com ")], _limiter.Acquired);
+    }
+
+    [UnitFact]
+    public async Task GivenACustomerOutsideBrazil_WhenTheyAskForALink_ThenItIsInEnglish()
+    {
+        var bob = Customer.Create(_seller, "bob@example.com", "Bob", "US", null, _clock.GetUtcNow());
+        await _customers.CreateAsync(bob, Token);
+
+        await Request().HandleAsync(Requested("bob@example.com"), Token);
+
+        var email = Assert.Single(_outbox.Queued);
+        Assert.Equal("Alpha: your sign-in link", email.Subject);
+        Assert.Contains("Hello Bob", email.Body);
+        Assert.Contains("15 minutes", email.Body);
+    }
+
+    [UnitFact]
+    public async Task GivenAnEmailUnknownToTheSeller_WhenAskedFor_ThenTheAnswerIsTheSameAndNothingIsSent()
+    {
+        // AF-01 (FR-CA-02)
+        var known = await Request().HandleAsync(Requested(), Token);
+        _outbox.Queued.Clear();
+
+        var unknown = await Request().HandleAsync(Requested("nobody@example.com"), Token);
+
+        Assert.Equal(known.Success, unknown.Success);
+        Assert.Equal(known.Messages, unknown.Messages);
+        Assert.Equal(known.Errors, unknown.Errors);
+        Assert.Empty(_outbox.Queued);
+        Assert.Single(_links.Query());
+    }
+
+    [UnitFact]
+    public async Task GivenAnotherSellersCustomerOrAnUnknownSeller_WhenAskedFor_ThenTheAnswerIsTheSameAndNothingIsSent()
+    {
+        var beta = Seller.Create("Beta", "BR", _clock.GetUtcNow());
+        var bob = Customer.Create(beta, "bob@example.com", "Bob", "BR", null, _clock.GetUtcNow());
+        await _customers.CreateAsync(bob, Token);
+
+        var otherSeller = await Request().HandleAsync(Requested("bob@example.com"), Token);
+        var unknownSeller = await Request().HandleAsync(Requested(sellerId: Guid.NewGuid()), Token);
+
+        Assert.Equal([CustomerAreaMessages.LinkRequested], otherSeller.Messages);
+        Assert.Equal([CustomerAreaMessages.LinkRequested], unknownSeller.Messages);
+        Assert.Empty(_outbox.Queued);
+        Assert.Empty(_links.Query());
+    }
+
+    [UnitTheory]
+    [InlineData("")]
+    [InlineData("ada")]
+    [InlineData("Ada <ada@example.com>")]
+    public async Task GivenAnInvalidAddress_WhenAskedFor_ThenAValidOneIsAskedFor(string email)
+    {
+        // AF-03
+        var output = await Request().HandleAsync(Requested(email), Token);
+
+        Assert.Equal([CustomerAreaMessages.EmailInvalid], output.Errors);
+        Assert.Empty(_outbox.Queued);
+    }
+
+    [UnitFact]
+    public async Task GivenAnEmailAskedForTooOften_WhenAskedAgain_ThenItIsRefusedWhetherKnownOrNot()
+    {
+        // NFR-11
+        _limiter.Spent = true;
+
+        var known = await Request().HandleAsync(Requested(), Token);
+        var unknown = await Request().HandleAsync(Requested("nobody@example.com"), Token);
+
+        Assert.Equal([CustomerAreaMessages.TooManyRequests], known.Errors);
+        Assert.Equal([CustomerAreaMessages.TooManyRequests], unknown.Errors);
+        Assert.Empty(_outbox.Queued);
+    }
+
+    [UnitFact]
+    public async Task GivenAnEmailedLink_WhenItIsOpened_ThenTheCustomersSessionStartsWithoutAReturnAddress()
+    {
+        // Steps 4 and 5
+        await Request().HandleAsync(Requested(), Token);
+        var url = Assert.Single(_outbox.Queued).Body.Split('\n').Select(x => x.Trim())
+            .Single(x => x.StartsWith("https://"));
+
+        var output = await Open().HandleAsync(new OpenCustomerSessionCommand { Token = new Uri(url).Segments[^1] },
+            Token);
+
+        Assert.True(output.Success, string.Join(", ", output.Errors));
+        Assert.Null(output.Data!.Session!.ReturnUrl);
     }
 }

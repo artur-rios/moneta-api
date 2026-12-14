@@ -179,6 +179,12 @@ All notable changes to this project are documented here. The format follows
   token is a JWT Moneta signs with `MONETA_CUSTOMER_SESSION_SIGNING_KEY` (the previous key accepted during a
   rotation), bound to its session by its hash; a session idle for `MONETA_CUSTOMER_SESSION_IDLE_MINUTES` (30) ends.
   New tables `session_link` and `customer_session`.
+- Signing in to the customer area by email (UC-38, moneta-docs#35): `POST /api/customer-area/{sellerId}/links` with an
+  `email`, anonymous, answers `202` with one message whether or not the email is one of that seller's customers, and
+  emails a customer a sign-in link through Hermes, in Portuguese for a customer in Brazil and in English otherwise; the
+  link works once, within 15 minutes. `400` for an invalid address; `429` with `Retry-After` when one email was asked
+  for more than `MONETA_RATE_LIMIT_TARGET_PERMIT_LIMIT` (5) times in the window, whatever the seller. Session links now
+  name their seller (`?seller=<id>`), so a page whose link no longer works can offer to email another.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 
