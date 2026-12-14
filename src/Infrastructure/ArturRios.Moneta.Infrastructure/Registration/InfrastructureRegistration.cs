@@ -104,6 +104,10 @@ public static class InfrastructureRegistration
             .RemoveAllLoggers();
         services.AddScoped<IScheduledJob, DeliverWebhooksJob>();
 
+        // UC-19 (FR-CK-02).
+        services.AddScoped<IIdempotencyStore, IdempotencyStore>();
+        services.AddScoped<IScheduledJob, PurgeIdempotencyRecordsJob>();
+
         services.AddSingleton(settings.RateLimits);
         services.AddSingleton<ITargetRateLimiter, TargetRateLimiter>();
 

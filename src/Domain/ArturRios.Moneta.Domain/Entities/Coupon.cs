@@ -106,6 +106,47 @@ public class Coupon : Entity<long>
         return true;
     }
 
+    /// <summary>
+    ///     FR-CP-04: why the coupon cannot be applied to <paramref name="price" /> at <paramref name="now" />, or
+    ///     <see langword="null" /> when it can. A coupon with no products listed applies to every product; a fixed amount
+    ///     needs the price to have an amount in its currency.
+    /// </summary>
+    public CouponRefusal? RefusalFor(Price price, DateTimeOffset now)
+    {
+        if (ArchivedAt is not null)
+        {
+            return CouponRefusal.Archived;
+        }
+
+        if (ExpiresAt is { } expiry && now >= expiry)
+        {
+            return CouponRefusal.Expired;
+        }
+
+        if (MaxUses is { } limit && Uses >= limit)
+        {
+            return CouponRefusal.UsedUp;
+        }
+
+        if (Products.Count > 0 && Products.All(product => product.PublicId != price.Product.PublicId))
+        {
+            return CouponRefusal.NotForProduct;
+        }
+
+        var amountInCurrency = Currency switch
+        {
+            null => true,
+            "BRL" => price.AmountBrl is not null,
+            "USD" => price.AmountUsd is not null,
+            _ => false
+        };
+
+        return amountInCurrency ? null : CouponRefusal.Currency;
+    }
+
+    /// <summary>FR-CP-06: one more use, counted when a checkout with the coupon is paid.</summary>
+    public void CountUse() => Uses++;
+
     public string HistoryJson() => JsonSerializer.Serialize(new
     {
         code = Code,

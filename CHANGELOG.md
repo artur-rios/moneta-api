@@ -124,6 +124,12 @@ All notable changes to this project are documented here. The format follows
   deleted integration or removed endpoint stops its retries. `GET …/integrations/{id}/deliveries` lists the latest
   100 for any member, and `POST …/integrations/{id}/events/{eventId}/resend` queues an event again, with its same
   identifier, for Owners and Admins (`202`).
+- The App API's first endpoints (UC-19, moneta-docs#20), under `/api/v1` with an API key: `GET /products` lists the
+  products and prices not archived, each price with one amount per currency; `POST /checkouts` opens a checkout for a
+  price, a quantity (above 1 only per seat), a coupon code, the customer (by id or email), the app's reference, metadata
+  (at most 20 entries), an expiry within 24 hours and `https` return addresses, answering `201` with the checkout and
+  the address of its page. An `Idempotency-Key` header makes a repeat within 24 hours return the first checkout, and a
+  different request under it get `422`. A suspended seller's apps get `403`. Opening a checkout freezes its price.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 

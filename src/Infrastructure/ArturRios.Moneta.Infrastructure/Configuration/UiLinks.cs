@@ -7,4 +7,7 @@ public sealed class UiLinks(PublicAddressSettings settings) : IUiLinks
 {
     public Uri Invitation(string token) =>
         new(HeimdallSettings.WithTrailingSlash(settings.UiBaseUrl), $"invitations/{Uri.EscapeDataString(token)}");
+
+    public Uri Checkout(Guid checkoutId) =>
+        new(HeimdallSettings.WithTrailingSlash(settings.UiBaseUrl), $"checkout/{checkoutId}");
 }
