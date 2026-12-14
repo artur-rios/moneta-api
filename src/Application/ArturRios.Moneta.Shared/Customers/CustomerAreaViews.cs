@@ -136,3 +136,16 @@ public sealed record CustomerDetailsView(string? Name, string? Email, string Bil
     public static CustomerDetailsView From(Customer customer) =>
         new(customer.Name, customer.Email, customer.BillingCountry, customer.TaxNumber);
 }
+
+/// <summary>
+///     UC-28 step 1: a price the customer may move a subscription to, with its amount in the subscription's currency;
+///     <paramref name="Current" /> marks the one it has.
+/// </summary>
+public sealed record CustomerPriceOption(
+    Guid Id,
+    string ProductName,
+    PriceInterval Interval,
+    long Amount,
+    string Currency,
+    bool PerSeat,
+    bool Current);

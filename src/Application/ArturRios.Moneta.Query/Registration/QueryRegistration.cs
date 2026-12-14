@@ -63,6 +63,10 @@ public static class QueryRegistration
         services.AddScoped<IQueryHandlerAsync<ListAppProductsQuery, AppProductsQueryOutput>,
             ListAppProductsQueryHandler>();
 
+        // UC-28.
+        services.AddScoped<IQueryHandlerAsync<ListCustomerChangePricesQuery, CustomerChangePricesQueryOutput>,
+            ListCustomerChangePricesQueryHandler>();
+
         // UC-39.
         services.AddScoped<IQueryHandlerAsync<ListCustomerSubscriptionsQuery, CustomerSubscriptionsQueryOutput>,
             ListCustomerSubscriptionsQueryHandler>();

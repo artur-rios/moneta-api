@@ -103,7 +103,16 @@ public class SubscriptionRenewalTests(FunctionalFixture fixture) : FunctionalTes
         services.GetRequiredService<IEmailOutbox>(),
         services.GetRequiredService<IUiLinks>(),
         services.GetRequiredService<ITransactions>(),
-        clock);
+        clock,
+        new SubscriptionChanges(services.GetRequiredService<IAsyncRepository<Subscription, long>>(),
+            services.GetRequiredService<IAsyncRepository<Bill, long>>(),
+            services.GetRequiredService<IAsyncRepository<Payment, long>>(),
+            services.GetRequiredService<IAsyncRepository<Price, long>>(),
+            services.GetRequiredService<IAsyncRepository<Coupon, long>>(),
+            services.GetRequiredService<IPaymentGateways>(),
+            services.GetRequiredService<IEventRecorder>(),
+            services.GetRequiredService<ITransactions>(),
+            clock));
 
     private static async Task RunAsync(WebApiHost<Program> server, TimeProvider clock)
     {

@@ -90,6 +90,13 @@ internal static class BillingDbMap
         // UC-26 AF-09: one renewal bill per subscription and period, so two scheduler instances never both bill it.
         bill.HasIndex(x => new { x.SubscriptionId, x.PeriodStart }).IsUnique()
             .HasFilter("reason = 'Renewal'");
+
+        // UC-28: the terms a change bill pays for, and one change awaiting its payment per subscription at a time.
+        bill.HasOne(x => x.ChangePrice).WithMany().HasForeignKey(x => x.ChangePriceId)
+            .OnDelete(DeleteBehavior.Restrict);
+        bill.Property(x => x.ChangeStartsPeriod).IsRequired().HasDefaultValue(false);
+        bill.HasIndex(x => x.SubscriptionId, "ix_bill_subscription_id_open_change").IsUnique()
+            .HasFilter("reason = 'Change' AND state = 'Open'").HasDatabaseName("ix_bill_subscription_id_open_change");
     }
 
     public static void Configure(this EntityTypeBuilder<BillLine> line)

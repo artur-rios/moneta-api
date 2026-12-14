@@ -20,3 +20,9 @@ public class CustomerDetailsQueryOutput : QueryOutput
 {
     public CustomerDetailsView? Details { get; init; }
 }
+
+/// <summary>The prices a subscription may move to (UC-28 step 1).</summary>
+public class CustomerChangePricesQueryOutput : QueryOutput
+{
+    public IReadOnlyList<CustomerPriceOption> Prices { get; init; } = [];
+}

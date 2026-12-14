@@ -78,7 +78,9 @@ public class RenewalTests
     }
 
     private Renewals Renewals() => new(_subscriptions, _bills, _payments, _emails, _gateways, _events, _outbox,
-        new TestLinks(), new TestTransactions(), _clock);
+        new TestLinks(), new TestTransactions(), _clock,
+        new SubscriptionChanges(_subscriptions, _bills, _payments, new AsyncFakeRepository<Price, long>(),
+            new AsyncFakeRepository<Coupon, long>(), _gateways, _events, new TestTransactions(), _clock));
 
     private RenewSubscriptionsJob Job() => new(Renewals(), _clock, NullLogger<RenewSubscriptionsJob>.Instance);
 

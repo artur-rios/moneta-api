@@ -193,6 +193,17 @@ All notable changes to this project are documented here. The format follows
   customer reaches their own records only.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
+- Plan and seat changes (UC-28, moneta-docs#29), by the customer (`POST /api/customer-area/subscriptions/{id}/change`,
+  with `GET /api/customer-area/subscriptions/{id}/prices` to choose from), the app
+  (`POST /api/v1/subscriptions/{id}/change`, `PUT` and `DELETE /api/v1/subscriptions/{id}/coupon`, idempotent) and an
+  Owner or Admin (`POST /api/sellers/{sellerId}/subscriptions/{id}/change`, price, seats and coupon at once). A price
+  that costs more per period, or more seats, applies at once and charges the prorated difference on the default card,
+  rounded to the nearest minor unit, a percentage coupon taking its share; moving from monthly to yearly starts a year
+  that day, less the unused part of the month. A cheaper price, fewer seats or a shorter interval waits for the
+  renewal. A trial changes at once and bills nothing. A declined charge changes nothing (`402`); one confirmed later
+  applies the change then. A coupon set applies from the next bill, replacing any other. Change bills record the terms
+  they pay for (`bill.change_price_id`, `change_quantity`, `change_starts_period`), and a subscription has one open
+  change bill at most. Events now carry `scheduledPriceId` whenever a change is scheduled.
 
 ### Removed
 

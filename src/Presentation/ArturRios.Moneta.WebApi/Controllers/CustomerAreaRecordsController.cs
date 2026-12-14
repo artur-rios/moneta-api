@@ -46,6 +46,49 @@ public class CustomerAreaRecordsController(QueryMediator queryMediator, CommandM
         .Select(output => output.Bills)
         .ToActionResult(statusMap: CustomerAreaMessageMap.StatusCodes);
 
+    /// <summary>
+    ///     The prices one of the customer's subscriptions may move to, in its currency, the current one marked (UC-28
+    ///     step 1). 404 for a subscription of another customer.
+    /// </summary>
+    [HttpGet("subscriptions/{id:guid}/prices")]
+    [ProducesResponseType<DataOutput<IReadOnlyList<CustomerPriceOption>>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<IReadOnlyList<CustomerPriceOption>>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<IReadOnlyList<CustomerPriceOption>>>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DataOutput<IReadOnlyList<CustomerPriceOption>?>>> Prices(Guid id) =>
+        (await queryMediator.ExecuteQueryAsync<ListCustomerChangePricesQuery, CustomerChangePricesQueryOutput>(
+            new ListCustomerChangePricesQuery { SubscriptionId = id, CustomerId = Caller.CustomerId!.Value },
+            HttpContext.RequestAborted))
+        .Select(output => output.Prices)
+        .ToActionResult(statusMap: SubscriptionChangeMessages.StatusCodes);
+
+    /// <summary>
+    ///     Moves one of the customer's subscriptions to another price or number of seats (UC-28): an increase is charged
+    ///     on its default card and applies at once (200, with the bill), or once a pending charge is confirmed (202); a
+    ///     decrease is scheduled for the renewal (200). 400 for a quantity the price does not allow or nothing asked; 402
+    ///     when the card is declined or there is none, and nothing changed; 404 for a subscription or price unknown to the
+    ///     customer; 409 for a suspended or canceled subscription, or a change still awaiting its payment; 422 for a price
+    ///     archived, not a plan's, or without an amount in the subscription's currency.
+    /// </summary>
+    [HttpPost("subscriptions/{id:guid}/change")]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status402PaymentRequired)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<DataOutput<SubscriptionChangeCommandOutput?>>> Change(Guid id,
+        [FromBody] ChangeCustomerSubscriptionCommand command)
+    {
+        command.SubscriptionId = id;
+        command.CustomerId = Caller.CustomerId!.Value;
+
+        return (await commandMediator.ExecuteCommandAsync<ChangeCustomerSubscriptionCommand,
+                SubscriptionChangeCommandOutput>(command))
+            .ToActionResult(statusMap: SubscriptionChangeMessages.StatusCodes);
+    }
+
     /// <summary>The customer's name, email, billing country and CPF or CNPJ.</summary>
     [HttpGet("details")]
     [ProducesResponseType<DataOutput<CustomerDetailsView>>(StatusCodes.Status200OK)]

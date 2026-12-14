@@ -92,3 +92,51 @@ public class GetCustomerDetailsQueryHandler(IAsyncReadOnlyRepository<Customer, l
                 .WithMessage(CustomerAreaMessages.DetailsRetrieved);
     }
 }
+
+/// <summary>
+///     UC-28 step 1 (FR-SB-24): the seller's plan prices a subscription of the customer may move to: not archived, of a
+///     product not archived, with an amount in the subscription's currency, which never changes; oldest first.
+/// </summary>
+public class ListCustomerChangePricesQueryHandler(
+    IAsyncReadOnlyRepository<Subscription, long> subscriptions,
+    IAsyncReadOnlyRepository<Price, long> prices)
+    : IQueryHandlerAsync<ListCustomerChangePricesQuery, CustomerChangePricesQueryOutput>
+{
+    public async Task<DataOutput<CustomerChangePricesQueryOutput?>> HandleAsync(ListCustomerChangePricesQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<CustomerChangePricesQueryOutput?>.New;
+        var subscription = await subscriptions.Query().AsNoTracking()
+            .Include(x => x.Seller)
+            .Include(x => x.Price)
+            .FirstOrDefaultAsync(x => x.PublicId == query.SubscriptionId &&
+                                      x.Customer.PublicId == query.CustomerId && x.Customer.DeletedAt == null,
+                cancellationToken);
+
+        if (subscription is null)
+        {
+            return output.WithError(SubscriptionChangeMessages.SubscriptionNotFound);
+        }
+
+        var sellerId = subscription.Seller.PublicId;
+        var currency = subscription.Currency;
+        var found = await prices.Query().AsNoTracking()
+            .Include(x => x.Product)
+            .Where(x => x.Product.Seller.PublicId == sellerId && x.ArchivedAt == null &&
+                        x.Product.ArchivedAt == null && x.Interval != null &&
+                        (currency == "BRL" ? x.AmountBrl != null : x.AmountUsd != null))
+            .OrderBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+        return output.WithData(new CustomerChangePricesQueryOutput
+        {
+            Prices =
+                [
+                    .. found.Select(price => new CustomerPriceOption(price.PublicId, price.Product.Name,
+                        price.Interval!.Value, CustomerSubscriptionView.AmountOf(price, currency)!.Value, currency,
+                        price.PerSeat, price.PublicId == subscription.Price.PublicId))
+                ]
+        })
+            .WithMessage(SubscriptionChangeMessages.PricesRetrieved);
+    }
+}

@@ -189,6 +189,136 @@ public class Subscription : Entity<long>
     }
 
     /// <summary>What the next renewal will bill, at the terms scheduled for it and with the coupon if it still lasts.</summary>
+    /// <summary>
+    ///     UC-28 steps 3 and 5 (BR-37, FR-SB-20, FR-SB-21, FR-SB-23, FR-SB-24): what moving to <paramref name="price" />
+    ///     and <paramref name="quantity" /> at <paramref name="now" /> means. In a trial every change applies at once and
+    ///     bills nothing. A move to a longer interval starts a new period now, billed in full less what is unused of the
+    ///     current one; one to a shorter interval waits for the renewal. Otherwise the price of a period decides: a higher
+    ///     one applies at once and bills the difference for the rest of the period, a lower or equal one waits. Only a
+    ///     percentage coupon takes its share of what is billed, and it uses up none of its periods.
+    /// </summary>
+    public PlanChange PlanChange(Price price, int quantity, DateTimeOffset now)
+    {
+        if (price.PublicId == Price.PublicId && quantity == Quantity)
+        {
+            return new PlanChange(PlanChangeTiming.Unchanged, price, quantity, [], false, null, null);
+        }
+
+        if (State == SubscriptionState.Trialing)
+        {
+            return new PlanChange(PlanChangeTiming.AtOnce, price, quantity, [], false, null, null);
+        }
+
+        var current = CheckoutTotals.For(Price, Quantity, null, Currency)!.Subtotal;
+        var next = CheckoutTotals.For(price, quantity, null, Currency)?.Subtotal ??
+                   throw new InvalidOperationException($"The price has no amount in {Currency}.");
+        var percentOff = Coupon?.PercentOff;
+        var unused = UnusedShare(now);
+
+        if (Months(price.Interval) > Months(Price.Interval))
+        {
+            var discount = PercentOf(next, percentOff);
+            var paid = CheckoutTotals.For(Price, Quantity, Coupon, Currency)!.Total;
+            var credit = Math.Min((long)Math.Round(paid * unused, MidpointRounding.AwayFromZero), next - discount);
+            var periodEnd = PeriodEnd(now, price.Interval, now.Day);
+
+            return new PlanChange(PlanChangeTiming.AtOnce, price, quantity,
+            [
+                new BillLine { Description = price.Product.Name, Quantity = quantity, Amount = next },
+                .. Discounted(discount),
+                .. credit > 0 ? [new BillLine { Description = "Unused time", Quantity = 1, Amount = -credit }] : Array.Empty<BillLine>()
+            ], true, now, periodEnd);
+        }
+
+        if (Months(price.Interval) < Months(Price.Interval) || next <= current)
+        {
+            return new PlanChange(PlanChangeTiming.AtRenewal, price, quantity, [], false, null, null);
+        }
+
+        var prorated = (long)Math.Round((next - current) * unused, MidpointRounding.AwayFromZero);
+
+        return new PlanChange(PlanChangeTiming.AtOnce, price, quantity,
+        [
+            new BillLine { Description = $"{price.Product.Name}, prorated", Quantity = quantity, Amount = prorated },
+            .. Discounted(PercentOf(prorated, percentOff))
+        ], false, now, CurrentPeriodEnd);
+    }
+
+    private BillLine[] Discounted(long discount) =>
+        discount > 0 ? [new BillLine { Description = Coupon!.Code, Quantity = 1, Amount = -discount }] : [];
+
+    private static long PercentOf(long amount, decimal? percent) =>
+        percent is { } off ? (long)Math.Round(amount * off / 100m, MidpointRounding.AwayFromZero) : 0;
+
+    private static int Months(PriceInterval? interval) => interval == PriceInterval.Yearly ? 12 : 1;
+
+    /// <summary>The share of the current period still ahead at <paramref name="now" />, from 0 to 1.</summary>
+    private decimal UnusedShare(DateTimeOffset now)
+    {
+        var length = (CurrentPeriodEnd - CurrentPeriodStart).Ticks;
+        var left = Math.Clamp((CurrentPeriodEnd - now).Ticks, 0, length);
+
+        return length <= 0 ? 0 : (decimal)left / length;
+    }
+
+    /// <summary>
+    ///     Takes a change worked out by <see cref="PlanChange" />: one that applies at once replaces the terms, and the
+    ///     period too when it starts a new one; one for the renewal is scheduled; either replaces what was scheduled.
+    /// </summary>
+    public void ApplyChange(PlanChange change)
+    {
+        switch (change.Timing)
+        {
+            case PlanChangeTiming.AtOnce:
+                Take(change.Price, change.Quantity, change.StartsNewPeriod ? change.PeriodStart : null,
+                    change.PeriodEnd);
+                break;
+            case PlanChangeTiming.AtRenewal:
+                ScheduleChange(change.Price.PublicId == Price.PublicId ? null : change.Price,
+                    change.Quantity == Quantity ? null : change.Quantity);
+                break;
+            default:
+                ScheduleChange(null, null);
+                break;
+        }
+    }
+
+    /// <summary>A change bill, once paid: the subscription takes the terms it was billed for.</summary>
+    public void ApplyChange(Bill bill) => Take(bill.ChangePrice!, bill.ChangeQuantity!.Value,
+        bill.ChangeStartsPeriod ? bill.PeriodStart : null, bill.PeriodEnd);
+
+    private void Take(Price price, int quantity, DateTimeOffset? periodStart, DateTimeOffset? periodEnd)
+    {
+        Price = price;
+        PriceId = price.Id;
+        Quantity = quantity;
+        ScheduleChange(null, null);
+
+        if (periodStart is { } start)
+        {
+            AnchorDay = start.Day;
+            CurrentPeriodStart = start;
+            CurrentPeriodEnd = periodEnd!.Value;
+        }
+    }
+
+    /// <summary>
+    ///     FR-CP-07: sets the subscription's one coupon, replacing any other, from its next bill on and for its periods;
+    ///     it counts as a use. <see langword="null" /> removes it.
+    /// </summary>
+    public void SetCoupon(Coupon? coupon)
+    {
+        Coupon = coupon;
+        CouponId = coupon?.Id;
+        CouponPeriodsLeft = coupon?.Duration switch
+        {
+            CouponDuration.Once => 1,
+            CouponDuration.Repeating => coupon.DurationPeriods,
+            _ => null
+        };
+        coupon?.CountUse();
+    }
+
     public long? NextTotal() => CheckoutTotals.For(ScheduledPrice ?? Price, ScheduledQuantity ?? Quantity,
         Coupon is not null && CouponPeriodsLeft is null or > 0 ? Coupon : null, Currency)?.Total;
 

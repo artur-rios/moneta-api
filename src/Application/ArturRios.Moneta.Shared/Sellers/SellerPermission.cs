@@ -22,5 +22,8 @@ public enum SellerPermission
     ManageIntegrations,
 
     /// <summary>Leave the seller: every role, even while it is suspended (UC-06 AF-07).</summary>
-    Leave
+    Leave,
+
+    /// <summary>UC-28, UC-29: change and cancel subscriptions.</summary>
+    ManageSubscriptions
 }
