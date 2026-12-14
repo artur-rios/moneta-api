@@ -1,13 +1,17 @@
 using ArturRios.Data.Relational.Core.Interfaces;
 using ArturRios.Mediator.Command.Interfaces;
+using ArturRios.Moneta.Command.Emails;
 using ArturRios.Moneta.Command.Input;
 using ArturRios.Moneta.Command.Output;
 using ArturRios.Moneta.Domain;
 using ArturRios.Moneta.Domain.Entities;
 using ArturRios.Moneta.Shared.Apps;
 using ArturRios.Moneta.Shared.Customers;
+using ArturRios.Moneta.Shared.Data;
+using ArturRios.Moneta.Shared.Email;
 using ArturRios.Moneta.Shared.Links;
 using ArturRios.Moneta.Shared.Messages;
+using ArturRios.Moneta.Shared.RateLimiting;
 using ArturRios.Output;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
@@ -70,7 +74,7 @@ public class CreateSessionLinkCommandHandler(
 
         return output.WithData(new SessionLinkCommandOutput
         {
-            Link = new AppSessionLinkView(uiLinks.CustomerAreaLink(token), link.ExpiresAt)
+            Link = new AppSessionLinkView(uiLinks.CustomerAreaLink(token, sellerId), link.ExpiresAt)
         })
             .WithMessage(CustomerAreaMessages.LinkCreated);
     }
@@ -114,5 +118,75 @@ public class OpenCustomerSessionCommandHandler(
                 customer.Seller.PublicId, customer.Seller.Name, link.ReturnUrl)
         })
             .WithMessage(CustomerAreaMessages.SessionOpened);
+    }
+}
+
+/// <summary>
+///     UC-38 steps 1 to 3 (FR-CA-02): a customer asks the seller's customer area for a sign-in link with their email. The
+///     answer is the same whether or not the email is a customer's (AF-01); a customer's link is emailed through Hermes,
+///     saved with the link it carries, encrypted as every queued email is, and retried should Hermes not take it
+///     (FR-EM-10). Each email has its own budget of requests, as each address has (NFR-11).
+/// </summary>
+public class RequestSessionLinkCommandHandler(
+    IAsyncReadOnlyRepository<Customer, long> customers,
+    IAsyncRepository<SessionLink, long> links,
+    IAsyncRepository<OutgoingEmail, long> emails,
+    IEmailOutbox outbox,
+    IValidator<RequestSessionLinkCommand> validator,
+    ITargetRateLimiter limiter,
+    IUiLinks uiLinks,
+    CustomerSessionLimits limits,
+    ITransactions transactions,
+    TimeProvider clock) : ICommandHandlerAsync<RequestSessionLinkCommand, SessionLinkCommandOutput>
+{
+    public const string RateLimitScope = "customer-link";
+
+    public async Task<DataOutput<SessionLinkCommandOutput?>> HandleAsync(RequestSessionLinkCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<SessionLinkCommandOutput?>.New;
+
+        // AF-03.
+        var validation = await validator.ValidateAsync(command, cancellationToken);
+
+        if (!validation.IsValid)
+        {
+            return output.WithErrors(validation.Errors.Select(failure => failure.ErrorMessage));
+        }
+
+        if (!limiter.TryAcquire(RateLimitScope, command.Email!))
+        {
+            return output.WithError(CustomerAreaMessages.TooManyRequests);
+        }
+
+        // Step 2, AF-01.
+        var normalized = Customer.Normalize(command.Email!);
+        var customer = await customers.Query().Include(x => x.Seller)
+            .FirstOrDefaultAsync(x => x.Seller.PublicId == command.SellerId && x.NormalizedEmail == normalized &&
+                                      x.DeletedAt == null, cancellationToken);
+
+        if (customer is not null)
+        {
+            await SendAsync(customer, cancellationToken);
+        }
+
+        return output.WithMessage(CustomerAreaMessages.LinkRequested);
+    }
+
+    /// <summary>Step 3: the link and its email, saved together, then handed to Hermes.</summary>
+    private async Task SendAsync(Customer customer, CancellationToken cancellationToken)
+    {
+        var (link, token) = SessionLink.Create(customer, null, limits.LinkLifetime, clock.GetUtcNow());
+        var email = outbox.Queue(CustomerAreaEmails.SignInLink(customer,
+            uiLinks.CustomerAreaLink(token, customer.Seller.PublicId), limits.LinkLifetime));
+
+        var saved = await transactions.RunAsync(async () =>
+            (await links.CreateAsync(link, CancellationToken.None)).Success &&
+            (await emails.CreateAsync(email, CancellationToken.None)).Success, cancellationToken);
+
+        if (saved)
+        {
+            await outbox.TrySendAsync(email, CancellationToken.None);
+        }
     }
 }

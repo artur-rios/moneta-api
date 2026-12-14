@@ -179,6 +179,6 @@ public static class SubscriptionEmails
                  """);
     }
 
-    private static string Greeting(Customer customer) =>
+    internal static string Greeting(Customer customer) =>
         string.IsNullOrWhiteSpace(customer.Name) ? string.Empty : $" {customer.Name}";
 }
