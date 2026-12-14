@@ -13,6 +13,7 @@ using ArturRios.Util.WebApi.AspNetCore;
 using ArturRios.Util.WebApi.Security.Attributes;
 using ArturRios.Util.WebApi.Security.Extensions;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace ArturRios.Moneta.WebApi.Controllers;
 
@@ -156,6 +157,52 @@ public class AppSubscriptionsController(CommandMediator commandMediator) : Contr
             .Select(output => output.Subscription)
             .ToActionResult(statusMap: SubscriptionChangeMessages.StatusCodes);
     }
+
+    /// <summary>
+    ///     Cancels a subscription at the end of its period (<c>timing</c> <c>AtPeriodEnd</c>, the default) or at once
+    ///     (<c>Immediately</c>, its open bills voided); a suspended one is canceled at once. Your app is sent
+    ///     <c>subscription.updated</c> or <c>subscription.canceled</c>. 404 for a subscription of another seller; 409 for
+    ///     one already canceled, or one whose payment is being confirmed (UC-29).
+    /// </summary>
+    [HttpPost("{id:guid}/cancel")]
+    [Idempotent]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<DataOutput<AppSubscriptionView?>>> Cancel(Guid id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CancelAppSubscriptionCommand? command)
+    {
+        command ??= new CancelAppSubscriptionCommand();
+        command.SubscriptionId = id;
+        command.IntegrationId = IntegrationId;
+
+        return (await commandMediator.ExecuteCommandAsync<CancelAppSubscriptionCommand,
+                SubscriptionChangeCommandOutput>(command))
+            .Select(output => output.Subscription)
+            .ToActionResult(statusMap: SubscriptionChangeMessages.StatusCodes);
+    }
+
+    /// <summary>
+    ///     Undoes a cancellation at the end of the period, until the period ends; your app is sent
+    ///     <c>subscription.updated</c>. 404 for a subscription of another seller; 409 when there is none to undo, or
+    ///     the subscription is canceled (UC-29 step 5).
+    /// </summary>
+    [HttpPost("{id:guid}/uncancel")]
+    [Idempotent]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<DataOutput<AppSubscriptionView?>>> Uncancel(Guid id) =>
+        (await commandMediator.ExecuteCommandAsync<UncancelAppSubscriptionCommand, SubscriptionChangeCommandOutput>(
+            new UncancelAppSubscriptionCommand { SubscriptionId = id, IntegrationId = IntegrationId }))
+        .Select(output => output.Subscription)
+        .ToActionResult(statusMap: SubscriptionChangeMessages.StatusCodes);
 
     /// <summary>
     ///     Sets the subscription's coupon, replacing any other, from its next bill (FR-CP-07). 400 names why the coupon

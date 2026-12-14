@@ -71,3 +71,69 @@ public class ChangeSellerSubscriptionCommand : ChangeSubscriptionCommand
     [JsonIgnore]
     public Guid ActingIdentityId { get; set; }
 }
+
+/// <summary>UC-29 step 1: a cancellation, at the end of the period by default, or at once.</summary>
+public abstract class CancelSubscriptionCommand : BaseCommand
+{
+    public Domain.Enums.CancelTiming Timing { get; set; } = Domain.Enums.CancelTiming.AtPeriodEnd;
+
+    [JsonIgnore]
+    public Guid SubscriptionId { get; set; }
+}
+
+/// <summary><c>POST /api/customer-area/subscriptions/{id}/cancel</c>.</summary>
+public class CancelCustomerSubscriptionCommand : CancelSubscriptionCommand
+{
+    [JsonIgnore]
+    public Guid CustomerId { get; set; }
+}
+
+/// <summary><c>POST /api/v1/subscriptions/{id}/cancel</c>.</summary>
+public class CancelAppSubscriptionCommand : CancelSubscriptionCommand
+{
+    [JsonIgnore]
+    public Guid IntegrationId { get; set; }
+}
+
+/// <summary><c>POST /api/sellers/{sellerId}/subscriptions/{id}/cancel</c>.</summary>
+public class CancelSellerSubscriptionCommand : CancelSubscriptionCommand
+{
+    [JsonIgnore]
+    public Guid SellerId { get; set; }
+
+    [JsonIgnore]
+    public Guid ActingIdentityId { get; set; }
+}
+
+/// <summary><c>POST /api/customer-area/subscriptions/{id}/uncancel</c> (UC-29 step 5).</summary>
+public class UncancelCustomerSubscriptionCommand : BaseCommand
+{
+    [JsonIgnore]
+    public Guid SubscriptionId { get; set; }
+
+    [JsonIgnore]
+    public Guid CustomerId { get; set; }
+}
+
+/// <summary><c>POST /api/v1/subscriptions/{id}/uncancel</c>.</summary>
+public class UncancelAppSubscriptionCommand : BaseCommand
+{
+    [JsonIgnore]
+    public Guid SubscriptionId { get; set; }
+
+    [JsonIgnore]
+    public Guid IntegrationId { get; set; }
+}
+
+/// <summary><c>POST /api/sellers/{sellerId}/subscriptions/{id}/uncancel</c>.</summary>
+public class UncancelSellerSubscriptionCommand : BaseCommand
+{
+    [JsonIgnore]
+    public Guid SellerId { get; set; }
+
+    [JsonIgnore]
+    public Guid SubscriptionId { get; set; }
+
+    [JsonIgnore]
+    public Guid ActingIdentityId { get; set; }
+}

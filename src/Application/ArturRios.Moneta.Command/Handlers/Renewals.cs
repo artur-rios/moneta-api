@@ -424,19 +424,23 @@ public sealed class Renewals(
 
     /// <summary>UC-26 AF-04: canceled at the end of its period, its open bills voided; the app and the customer are told.</summary>
     public Task EndAsync(Subscription subscription, CancellationToken cancellationToken) =>
-        subscription.DueToEnd(clock.GetUtcNow()) ? CancelAsync(subscription, cancellationToken) : Task.CompletedTask;
+        subscription.DueToEnd(clock.GetUtcNow()) ? CancelNowAsync(subscription, cancellationToken) : Task.CompletedTask;
 
     /// <summary>UC-27 step 6 (FR-SB-15): a subscription still suspended at the end of the seller's suspension period.</summary>
     public Task EndSuspendedAsync(Subscription subscription, CancellationToken cancellationToken) =>
         subscription.DueToCancelAfterSuspension(clock.GetUtcNow())
-            ? CancelAsync(subscription, cancellationToken)
+            ? CancelNowAsync(subscription, cancellationToken)
             : Task.CompletedTask;
 
     /// <summary>
     ///     The subscription becomes Canceled and its open bills are voided; the app gets <c>subscription.canceled</c>
-    ///     and the customer an email (FR-EM-08).
+    ///     and the customer an email (FR-EM-08). UC-29 step 3 cancels at once through here too.
     /// </summary>
-    private async Task CancelAsync(Subscription subscription, CancellationToken cancellationToken)
+    /// <returns>
+    ///     <see langword="false" /> when a payment of an open bill is still being settled, and the subscription waits
+    ///     for it, or when nothing could be saved.
+    /// </returns>
+    public async Task<bool> CancelNowAsync(Subscription subscription, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         var subscriptionId = subscription.Id;
@@ -449,7 +453,7 @@ public sealed class Renewals(
         if (await payments.Query().AnyAsync(x => openIds.Contains(x.Bill.Id) && x.State == PaymentState.Pending,
                 cancellationToken))
         {
-            return;
+            return false;
         }
 
         var email = subscription.Customer.Email is null ? null : outbox.Queue(SubscriptionEmails.Canceled(subscription));
@@ -479,6 +483,8 @@ public sealed class Renewals(
         {
             await outbox.TrySendAsync(email, CancellationToken.None);
         }
+
+        return ended;
     }
 
     /// <summary>

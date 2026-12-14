@@ -8,6 +8,7 @@ using ArturRios.Util.WebApi.AspNetCore;
 using ArturRios.Util.WebApi.Security.Attributes;
 using ArturRios.Util.WebApi.Security.Extensions;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace ArturRios.Moneta.WebApi.Controllers;
 
@@ -45,4 +46,47 @@ public class SellerSubscriptionsController(CommandMediator commandMediator) : Co
                 SubscriptionChangeCommandOutput>(command))
             .ToActionResult(statusMap: SubscriptionChangeMessages.StatusCodes);
     }
+
+    /// <summary>
+    ///     Cancels a subscription at the end of its period (<c>timing</c> <c>AtPeriodEnd</c>, the default) or at once
+    ///     (<c>Immediately</c>); a suspended one is canceled at once (AF-03). 403 for a Viewer; 404 for a subscription
+    ///     of another seller; 409 for one already canceled, or one whose payment is being confirmed (UC-29).
+    /// </summary>
+    [HttpPost("{id:guid}/cancel")]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<DataOutput<SubscriptionChangeCommandOutput?>>> Cancel(Guid sellerId, Guid id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CancelSellerSubscriptionCommand? command)
+    {
+        command ??= new CancelSellerSubscriptionCommand();
+        command.SellerId = sellerId;
+        command.SubscriptionId = id;
+        command.ActingIdentityId = HttpContext.GetUser<MonetaCaller>()!.Id;
+
+        return (await commandMediator.ExecuteCommandAsync<CancelSellerSubscriptionCommand,
+                SubscriptionChangeCommandOutput>(command))
+            .ToActionResult(statusMap: SubscriptionChangeMessages.StatusCodes);
+    }
+
+    /// <summary>
+    ///     Undoes a cancellation at the end of the period, until the period ends. 403 for a Viewer; 404 for a
+    ///     subscription of another seller; 409 when there is none to undo (UC-29 step 5).
+    /// </summary>
+    [HttpPost("{id:guid}/uncancel")]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<SubscriptionChangeCommandOutput>>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<DataOutput<SubscriptionChangeCommandOutput?>>> Uncancel(Guid sellerId, Guid id) =>
+        (await commandMediator.ExecuteCommandAsync<UncancelSellerSubscriptionCommand,
+            SubscriptionChangeCommandOutput>(new UncancelSellerSubscriptionCommand
+            {
+                SellerId = sellerId,
+                SubscriptionId = id,
+                ActingIdentityId = HttpContext.GetUser<MonetaCaller>()!.Id
+            })).ToActionResult(statusMap: SubscriptionChangeMessages.StatusCodes);
 }
