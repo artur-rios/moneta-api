@@ -230,6 +230,13 @@ All notable changes to this project are documented here. The format follows
   /api/customer-area/subscriptions/{id}/methods` sets the default and an optional, different backup, refusing a card
   issued in Brazil for another currency and a card whose account takes no payments in it. Cards being added are kept in
   the new `method_setup` table.
+- Removing a payment method (UC-32, moneta-docs#33): `DELETE /api/customer-area/payment-methods/{id}` stops charging a
+  saved card at once and removes it at its company; when the company cannot be reached, the new `remove-saved-methods`
+  scheduler job tries again every 15 minutes. The company's MethodRemoved notification marks a card it removed unusable.
+  Either way each subscription charging it first moves to its backup, when that can still be charged, or is left with no
+  method, its next bill emailed with its pay link; one charging it second loses its backup. Removed cards leave the
+  customer's list and can no longer be chosen. The `AddMethodRemovals` migration adds `removed_at`, `removal_due` and
+  `removal_tried_at` to `payment_method`.
 
 ### Removed
 

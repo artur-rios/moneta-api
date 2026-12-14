@@ -16,6 +16,12 @@ public sealed class TestTransactions : ITransactions
     public Task<bool> RunAsync(Func<Task<bool>> work, CancellationToken cancellationToken) => work();
 }
 
+/// <summary>Transactions that never commit, as when a concurrent change wins.</summary>
+public sealed class FailedTransactions : ITransactions
+{
+    public Task<bool> RunAsync(Func<Task<bool>> work, CancellationToken cancellationToken) => Task.FromResult(false);
+}
+
 /// <summary>
 ///     One fake gateway for every account, or one per account by its id; an account in <see cref="Broken" /> has none,
 ///     as when its credentials cannot be read.
@@ -80,5 +86,10 @@ public static class TestSetups
     public static MethodSetups None(IPaymentGateways gateways, TimeProvider clock) => new(
         new AsyncFakeRepository<MethodSetup, long>(), new AsyncFakeRepository<PaymentMethod, long>(),
         new AsyncFakeRepository<Subscription, long>(), new AsyncFakeRepository<PaymentOrderEntry, long>(), gateways,
+        new TestTransactions(), clock);
+
+    /// <summary>UC-32's removals, with no saved method to apply a notification to.</summary>
+    public static MethodRemovals NoRemovals(IPaymentGateways gateways, TimeProvider clock) => new(
+        new AsyncFakeRepository<PaymentMethod, long>(), new AsyncFakeRepository<Subscription, long>(), gateways,
         new TestTransactions(), clock);
 }

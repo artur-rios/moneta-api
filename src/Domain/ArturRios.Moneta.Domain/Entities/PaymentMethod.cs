@@ -40,6 +40,15 @@ public class PaymentMethod : Entity<long>
 
     public DateTimeOffset CreatedAt { get; init; }
 
+    /// <summary>When its customer removed it (UC-32).</summary>
+    public DateTimeOffset? RemovedAt { get; private set; }
+
+    /// <summary>UC-32 AF-02: removed in Moneta, and still to be removed at its company.</summary>
+    public bool RemovalDue { get; private set; }
+
+    /// <summary>When its removal at the company was last tried, so a company that cannot be reached waits its turn.</summary>
+    public DateTimeOffset? RemovalTriedAt { get; private set; }
+
     /// <summary>
     ///     Whether it can be charged: not reported unusable (FR-PM-09), and its account not removed (FR-PA-11). The first
     ///     release charges cards only.
@@ -54,8 +63,28 @@ public class PaymentMethod : Entity<long>
     /// <summary>Whether the account that saved it, and alone charges it (FR-PM-06), takes <paramref name="currency" />.</summary>
     public bool AccountTakes(string currency) => PaymentAccount.Currencies.Contains(currency);
 
-    /// <summary>FR-PM-09: its company reports it revoked or no longer chargeable.</summary>
-    public void MarkUnusable() => State = SavedMethodState.Unusable;
+    /// <summary>FR-PM-09: its company reports it revoked or no longer chargeable. A removed method stays removed.</summary>
+    public void MarkUnusable()
+    {
+        if (State == SavedMethodState.Usable)
+        {
+            State = SavedMethodState.Unusable;
+        }
+    }
+
+    /// <summary>UC-32 step 1 (FR-PM-07): Moneta stops using it at once; its company removes it next (AF-02).</summary>
+    public void Remove(DateTimeOffset now)
+    {
+        State = SavedMethodState.Removed;
+        RemovedAt = now;
+        RemovalDue = true;
+    }
+
+    /// <summary>UC-32 AF-02: the company could not be reached; it is tried again later.</summary>
+    public void RemovalTried(DateTimeOffset now) => RemovalTriedAt = now;
+
+    /// <summary>UC-32 step 2: the company removed it, or no longer held it.</summary>
+    public void RemovedAtCompany() => RemovalDue = false;
 
     public static PaymentMethod Card(Customer customer, PaymentAccount account, string token, string customerToken,
         string brand, string last4, int expiryMonth, int expiryYear, string? issuerCountry, DateTimeOffset now) => new()

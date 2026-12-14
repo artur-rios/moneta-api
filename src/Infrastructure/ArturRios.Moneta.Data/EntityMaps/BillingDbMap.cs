@@ -21,6 +21,8 @@ internal static class BillingDbMap
         method.Property(x => x.CardExpiry).HasMaxLength(7).IsFixedLength();
         method.Property(x => x.State).IsRequired().HasConversion<string>().HasMaxLength(16);
         method.Property(x => x.CreatedAt).IsRequired();
+        method.Property(x => x.RemovalDue).IsRequired().HasDefaultValue(false);
+        method.HasIndex(x => x.RemovalDue).HasFilter("removal_due");
         method.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
         method.HasOne(x => x.PaymentAccount).WithMany().HasForeignKey(x => x.PaymentAccountId)
             .OnDelete(DeleteBehavior.Restrict);

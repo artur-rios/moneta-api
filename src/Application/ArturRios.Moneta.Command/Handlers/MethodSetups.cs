@@ -339,7 +339,8 @@ public sealed class MethodSetups(
         foreach (var id in new[] { defaultId, backupMethodId }.OfType<Guid>())
         {
             var method = await methods.Query().Include(x => x.PaymentAccount)
-                .FirstOrDefaultAsync(x => x.PublicId == id && x.Customer.PublicId == customerId, cancellationToken);
+                .FirstOrDefaultAsync(x => x.PublicId == id && x.Customer.PublicId == customerId &&
+                                          x.State != SavedMethodState.Removed, cancellationToken);
 
             if (method is null)
             {

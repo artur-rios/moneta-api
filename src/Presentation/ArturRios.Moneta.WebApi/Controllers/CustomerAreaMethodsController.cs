@@ -96,6 +96,21 @@ public class CustomerAreaMethodsController(QueryMediator queryMediator, CommandM
     ///     equal to the default (AF-05), or a card that cannot pay in the subscription's currency (AF-10); 404 for another
     ///     customer's subscription or method (AF-06); 409 for a canceled subscription or a method no longer chargeable.
     /// </summary>
+    /// <summary>
+    ///     Removes a saved method (UC-32): it is no longer charged, at once, and its company removes it, later when it
+    ///     cannot be reached (AF-02). Each subscription that charged it first now charges its backup, or has no method and
+    ///     its bills are emailed to be paid; one that charged it second has no backup.
+    /// </summary>
+    [HttpDelete("payment-methods/{id:guid}")]
+    [ProducesResponseType<DataOutput<RemovedMethodCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<RemovedMethodCommandOutput>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<RemovedMethodCommandOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<RemovedMethodCommandOutput>>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<DataOutput<RemovedMethodCommandOutput?>>> RemoveMethod(Guid id) =>
+        (await commandMediator.ExecuteCommandAsync<RemovePaymentMethodCommand, RemovedMethodCommandOutput>(
+            new RemovePaymentMethodCommand { CustomerId = CustomerId, MethodId = id }, HttpContext.RequestAborted))
+        .ToActionResult(statusMap: PaymentMethodMessages.StatusCodes);
+
     [HttpPut("subscriptions/{id:guid}/methods")]
     [ProducesResponseType<DataOutput<SubscriptionMethodsCommandOutput>>(StatusCodes.Status200OK)]
     [ProducesResponseType<DataOutput<SubscriptionMethodsCommandOutput>>(StatusCodes.Status400BadRequest)]

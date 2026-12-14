@@ -1490,6 +1490,20 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("public_id");
 
+                    b.Property<bool>("RemovalDue")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("removal_due");
+
+                    b.Property<DateTimeOffset?>("RemovalTriedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("removal_tried_at");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("removed_at");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -1514,6 +1528,10 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.HasIndex("PublicId")
                         .IsUnique()
                         .HasDatabaseName("ix_payment_method_public_id");
+
+                    b.HasIndex("RemovalDue")
+                        .HasDatabaseName("ix_payment_method_removal_due")
+                        .HasFilter("removal_due");
 
                     b.ToTable("payment_method", (string)null);
                 });

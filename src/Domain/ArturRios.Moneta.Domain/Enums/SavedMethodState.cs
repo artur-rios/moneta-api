@@ -7,5 +7,8 @@ namespace ArturRios.Moneta.Domain.Enums;
 public enum SavedMethodState
 {
     Usable,
-    Unusable
+    Unusable,
+
+    /// <summary>Removed by its customer (UC-32, FR-PM-07): kept only for the payments made with it.</summary>
+    Removed
 }
