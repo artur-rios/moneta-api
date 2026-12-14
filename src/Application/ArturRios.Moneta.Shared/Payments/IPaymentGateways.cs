@@ -7,6 +7,12 @@ namespace ArturRios.Moneta.Shared.Payments;
 public interface IPaymentGateways
 {
     /// <returns>
+    ///     The account's gateway, or <see langword="null" /> when its company is not registered or its credentials cannot
+    ///     be read.
+    /// </returns>
+    IPaymentGateway? Gateway(PaymentAccount account);
+
+    /// <returns>
     ///     The account's card gateway, or <see langword="null" /> when its company is not registered, its credentials
     ///     cannot be read, or its gateway takes no cards.
     /// </returns>

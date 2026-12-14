@@ -314,4 +314,61 @@ public class CardCheckoutTests
             (card.Kind, card.Token, card.CompanyCustomerToken, card.CardBrand, card.CardLast4, card.CardExpiry,
                 card.CardIssuerCountry, card.State));
     }
+
+    [UnitFact]
+    public void GivenAnAccountThatFailedTwice_WhenItIsRecorded_ThenItIsKeptOnceAndOthersAreNot()
+    {
+        // Given
+        var checkout = Open(PriceOf());
+        checkout.SetCustomerDetails("ada@example.com", "Ada", "BR", null);
+        var first = PaymentAccount.Connect(_seller, "fake", "creds", 1, new Dictionary<string, string>(),
+            [PaymentMethodKind.Card], ["BRL"], s_admin, s_now);
+        var second = PaymentAccount.Connect(_seller, "fake", "creds", 1, new Dictionary<string, string>(),
+            [PaymentMethodKind.Card], ["BRL"], s_admin, s_now);
+        first.Id = 7;
+        second.Id = 8;
+
+        // When
+        checkout.AccountFailed(first);
+        checkout.AccountFailed(first);
+
+        // Then (FR-CK-10)
+        Assert.Equal([7L], checkout.FailedAccountIds);
+        Assert.Equal((true, false), (checkout.FailedAt(first), checkout.FailedAt(second)));
+    }
+
+    [UnitFact]
+    public void GivenAPendingConfirmation_WhenTheCheckoutWaitsForIt_ThenItIsProcessingUntilReleased()
+    {
+        // Given
+        var checkout = Open(PriceOf());
+
+        // When
+        checkout.Confirming("cc_1");
+        var waiting = (checkout.State, checkout.ConfirmationId);
+        checkout.Release();
+
+        // Then
+        Assert.Equal((CheckoutState.Processing, "cc_1"), waiting);
+        Assert.Equal((CheckoutState.Open, null), (checkout.State, checkout.ConfirmationId));
+    }
+
+    [UnitFact]
+    public void GivenANotification_WhenItIsAppliedAgain_ThenTheFirstTimeIsKept()
+    {
+        // Given
+        var account = PaymentAccount.Connect(_seller, "fake", "creds", 1, new Dictionary<string, string>(),
+            [PaymentMethodKind.Card], ["BRL"], s_admin, s_now);
+        var notification = CompanyNotification.Receive(account, "evt_1", s_now);
+
+        // When
+        var unapplied = notification.AppliedAt;
+        notification.Applied(s_now.AddMinutes(1));
+        notification.Applied(s_now.AddMinutes(2));
+
+        // Then (FR-GW-13)
+        Assert.Null(unapplied);
+        Assert.Equal(("evt_1", s_now, s_now.AddMinutes(1)),
+            (notification.CompanyEventId, notification.ReceivedAt, notification.AppliedAt!.Value));
+    }
 }

@@ -52,6 +52,7 @@ internal static class CheckoutDbMap
         checkout.Property(x => x.TaxNumber).HasMaxLength(TaxNumbers.MaxLength);
         checkout.Property(x => x.ConfirmationId).HasMaxLength(255);
         checkout.Property(x => x.FailureCode).HasMaxLength(100);
+        checkout.Property(x => x.FailedAccountIds).IsRequired().HasColumnType("bigint[]").HasDefaultValueSql("'{}'");
         checkout.HasOne(x => x.PaymentAccount).WithMany().HasForeignKey(x => x.PaymentAccountId)
             .OnDelete(DeleteBehavior.Restrict);
         checkout.HasOne(x => x.Subscription).WithMany().HasForeignKey(x => x.SubscriptionId)

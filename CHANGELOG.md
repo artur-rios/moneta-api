@@ -142,6 +142,16 @@ All notable changes to this project are documented here. The format follows
   bill is paid. The coupon counts a use, and the apps get `checkout.paid` with `subscription.created` or `bill.paid`,
   or `checkout.failed`. Two payments of one checkout at once take one. New tables: `subscription`, `bill`,
   `bill_line`, `payment` and `payment_method`.
+- Card fallback, unknown outcomes and the payment companies' notifications (UC-20, moneta-docs#21). A card account
+  that fails a checkout without acting (unreachable, or answering with an error of its own) is not used for it again:
+  `POST payments` answers `503` asking for the card again, and `POST card-entry` returns the next account of the
+  seller's order, or `503` when none is left; a decline never moves to another account. A payment whose outcome the
+  company left unknown keeps the checkout waiting until the new `settle-payments` scheduler job finds it by its
+  reference, two minutes after it started: a payment found completes or fails the checkout, and none found counts as
+  the account failing. `POST /webhooks/{company}/{paymentAccountId}` takes each account's notifications, verified by
+  the company's signature under the account's webhook secret (`400` and nothing changed when it fails), and applies
+  each event once, by the company's id for it: a payment or a saved card settles the checkout waiting for it, reading
+  the confirmation back from the company. New table `company_notification`, and `checkout.failed_account_ids`.
 - `MONETA_CLOUDFLARE_PROXIED`: behind Cloudflare's proxy, the rate limits count the visitor Cloudflare reports
   instead of its edge address, which unrelated visitors share, as heimdall-api's `HEIMDALL_CLOUDFLARE_PROXIED` does.
 

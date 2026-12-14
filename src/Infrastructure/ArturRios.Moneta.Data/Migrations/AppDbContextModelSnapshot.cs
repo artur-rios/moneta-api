@@ -330,6 +330,13 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
+                    b.PrimitiveCollection<List<long>>("FailedAccountIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint[]")
+                        .HasColumnName("failed_account_ids")
+                        .HasDefaultValueSql("'{}'");
+
                     b.Property<string>("FailureCode")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -429,6 +436,44 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasDatabaseName("ix_checkout_state_expires_at");
 
                     b.ToTable("checkout", (string)null);
+                });
+
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.CompanyNotification", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset?>("AppliedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("applied_at");
+
+                    b.Property<string>("CompanyEventId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("company_event_id");
+
+                    b.Property<long>("PaymentAccountId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("payment_account_id");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_company_notification");
+
+                    b.HasIndex("PaymentAccountId", "CompanyEventId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_company_notification_payment_account_id_company_event_id");
+
+                    b.ToTable("company_notification", (string)null);
                 });
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Coupon", b =>
@@ -2002,6 +2047,18 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.Navigation("Seller");
 
                     b.Navigation("Subscription");
+                });
+
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.CompanyNotification", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.PaymentAccount", "PaymentAccount")
+                        .WithMany()
+                        .HasForeignKey("PaymentAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_company_notification_payment_account_payment_account_id");
+
+                    b.Navigation("PaymentAccount");
                 });
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Coupon", b =>

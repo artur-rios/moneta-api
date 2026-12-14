@@ -28,6 +28,12 @@ public static class CheckoutPageMessages
     public const string CardCurrencyMismatch =
         "A card issued in Brazil pays in BRL only: choose Brazil as your billing country.";
 
+    /// <summary>
+    ///     AF-06: the company failed without acting; the card fields are loaded again, from the next account of the
+    ///     order.
+    /// </summary>
+    public const string CardAccountFailed = "The payment company could not take your card. Enter it again.";
+
     /// <summary>AF-07.</summary>
     public const string CardUnavailable = "Card payment is unavailable right now. Try again later.";
 
@@ -73,6 +79,7 @@ public static class CheckoutPageMessageMap
         [CheckoutPageMessages.Declined] = 402,
         [CheckoutPageMessages.CardCurrencyMismatch] = 402,
         [CheckoutPageMessages.CardUnavailable] = 503,
+        [CheckoutPageMessages.CardAccountFailed] = 503,
         [CheckoutPageMessages.NotPayable] = 409,
         [CheckoutPageMessages.DetailsMissing] = 409,
         [CheckoutPageMessages.NoAmountInCurrency] = 409,

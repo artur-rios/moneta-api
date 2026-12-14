@@ -2,10 +2,12 @@ using ArturRios.Mediator.Command;
 using ArturRios.Mediator.Command.Interfaces;
 using ArturRios.Moneta.Command.Handlers;
 using ArturRios.Moneta.Command.Input;
+using ArturRios.Moneta.Command.Jobs;
 using ArturRios.Moneta.Command.Output;
 using ArturRios.Moneta.Command.Validation;
 using ArturRios.Moneta.Shared.Apps;
 using ArturRios.Moneta.Shared.Checkouts;
+using ArturRios.Moneta.Shared.Scheduling;
 using ArturRios.Moneta.Shared.Sellers;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
@@ -134,6 +136,9 @@ public static class CommandRegistration
         // UC-20.
         services.AddScoped<CheckoutPages>();
         services.AddScoped<CheckoutPayments>();
+        services.AddScoped<ICommandHandlerAsync<ReceiveNotificationCommand, NotificationCommandOutput>,
+            ReceiveNotificationCommandHandler>();
+        services.AddScoped<IScheduledJob, SettlePaymentsJob>();
         services.AddScoped<IValidator<SetCheckoutCustomerCommand>, SetCheckoutCustomerCommandValidator>();
         services.AddScoped<ICommandHandlerAsync<SetCheckoutCustomerCommand, CheckoutPageCommandOutput>,
             SetCheckoutCustomerCommandHandler>();
