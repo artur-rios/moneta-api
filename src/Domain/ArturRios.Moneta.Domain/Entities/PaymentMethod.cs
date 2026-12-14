@@ -47,6 +47,13 @@ public class PaymentMethod : Entity<long>
     public bool Usable => State == SavedMethodState.Usable && Kind == SavedMethodKind.Card &&
                           PaymentAccount.State == PaymentAccountState.Active;
 
+    /// <summary>BR-55: a card issued in Brazil is charged in BRL alone.</summary>
+    public bool OnlyPaysBrl(string currency) =>
+        Kind == SavedMethodKind.Card && CardIssuerCountry == "BR" && currency != "BRL";
+
+    /// <summary>Whether the account that saved it, and alone charges it (FR-PM-06), takes <paramref name="currency" />.</summary>
+    public bool AccountTakes(string currency) => PaymentAccount.Currencies.Contains(currency);
+
     /// <summary>FR-PM-09: its company reports it revoked or no longer chargeable.</summary>
     public void MarkUnusable() => State = SavedMethodState.Unusable;
 

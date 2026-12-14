@@ -150,3 +150,10 @@ public sealed record CustomerPriceOption(
     string Currency,
     bool PerSeat,
     bool Current);
+
+/// <summary>UC-31: a card being added for a subscription, and the card once saved.</summary>
+public sealed record MethodSetupView(Guid Id, Guid SubscriptionId, string Currency, CustomerMethodView? Method)
+{
+    public static MethodSetupView From(MethodSetup setup) => new(setup.PublicId, setup.Subscription.PublicId,
+        setup.Currency, setup.PaymentMethod is { } method ? CustomerMethodView.From(method) : null);
+}

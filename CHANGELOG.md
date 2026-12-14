@@ -221,6 +221,15 @@ All notable changes to this project are documented here. The format follows
   and never fall back to the subscription's cards; one at a time awaits its outcome per bill, a bank step left for a day
   is given up, and one the company confirms after the bill was paid another way is owed back. Bills keep the current
   card attempt (`bill.pay_account_id`, `pay_attempt_key`, `pay_confirmation_id`, `pay_failed_account_ids`).
+- Adding a card and choosing a subscription's methods (UC-31, moneta-docs#32): in the customer area `POST
+  /api/customer-area/payment-methods/setups` starts adding a card for a subscription, in its currency, with the card
+  fields of the first card account of the seller's order, `POST .../setups/{id}/card-entry` loads them from the next
+  account when one failed, `POST /api/customer-area/payment-methods` saves the card as the company's tokens, and `POST
+  .../setups/{id}/refresh` reads back the bank's step, which the company's MethodSaved and MethodSaveFailed
+  notifications also settle. `GET /api/customer-area/payment-methods` lists the saved methods, and `PUT
+  /api/customer-area/subscriptions/{id}/methods` sets the default and an optional, different backup, refusing a card
+  issued in Brazil for another currency and a card whose account takes no payments in it. Cards being added are kept in
+  the new `method_setup` table.
 
 ### Removed
 

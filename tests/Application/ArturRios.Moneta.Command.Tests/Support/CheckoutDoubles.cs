@@ -1,10 +1,12 @@
 using ArturRios.Billing.Gateway;
 using ArturRios.Billing.Testing;
+using ArturRios.Moneta.Command.Handlers;
 using ArturRios.Moneta.Domain.Entities;
 using ArturRios.Moneta.Shared.Apps;
 using ArturRios.Moneta.Shared.Data;
 using ArturRios.Moneta.Shared.Links;
 using ArturRios.Moneta.Shared.Payments;
+using ArturRios.Util.Test.Mock;
 
 namespace ArturRios.Moneta.Command.Tests.Support;
 
@@ -70,4 +72,13 @@ public sealed class TestLinks : IUiLinks
 
     public Uri CustomerAreaLink(string token, Guid sellerId) =>
         new($"https://ui.example.com/customer-area/link/{token}?seller={sellerId}");
+}
+
+/// <summary>UC-31's setups with none waiting, for tests of other notifications.</summary>
+public static class TestSetups
+{
+    public static MethodSetups None(IPaymentGateways gateways, TimeProvider clock) => new(
+        new AsyncFakeRepository<MethodSetup, long>(), new AsyncFakeRepository<PaymentMethod, long>(),
+        new AsyncFakeRepository<Subscription, long>(), new AsyncFakeRepository<PaymentOrderEntry, long>(), gateways,
+        new TestTransactions(), clock);
 }

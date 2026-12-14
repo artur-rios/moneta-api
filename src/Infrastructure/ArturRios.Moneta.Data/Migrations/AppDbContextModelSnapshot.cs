@@ -1089,6 +1089,88 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.ToTable("member_invitation", (string)null);
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.MethodSetup", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid?>("AttemptKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("attempt_key");
+
+                    b.Property<string>("ConfirmationId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("confirmation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<long>("CustomerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("customer_id");
+
+                    b.PrimitiveCollection<List<long>>("FailedAccountIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint[]")
+                        .HasColumnName("failed_account_ids")
+                        .HasDefaultValueSql("'{}'");
+
+                    b.Property<long?>("PaymentAccountId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("payment_account_id");
+
+                    b.Property<long?>("PaymentMethodId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("payment_method_id");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<long>("SubscriptionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("subscription_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_method_setup");
+
+                    b.HasIndex("ConfirmationId")
+                        .HasDatabaseName("ix_method_setup_confirmation_id");
+
+                    b.HasIndex("CustomerId")
+                        .HasDatabaseName("ix_method_setup_customer_id");
+
+                    b.HasIndex("PaymentAccountId")
+                        .HasDatabaseName("ix_method_setup_payment_account_id");
+
+                    b.HasIndex("PaymentMethodId")
+                        .HasDatabaseName("ix_method_setup_payment_method_id");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_method_setup_public_id");
+
+                    b.HasIndex("SubscriptionId")
+                        .HasDatabaseName("ix_method_setup_subscription_id");
+
+                    b.ToTable("method_setup", (string)null);
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.OutgoingEmail", b =>
                 {
                     b.Property<long>("Id")
@@ -2366,6 +2448,43 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.Navigation("OutgoingEmail");
 
                     b.Navigation("Seller");
+                });
+
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.MethodSetup", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_method_setup_customer_customer_id");
+
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.PaymentAccount", "PaymentAccount")
+                        .WithMany()
+                        .HasForeignKey("PaymentAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_method_setup_payment_account_payment_account_id");
+
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.PaymentMethod", "PaymentMethod")
+                        .WithMany()
+                        .HasForeignKey("PaymentMethodId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_method_setup_payment_method_payment_method_id");
+
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Subscription", "Subscription")
+                        .WithMany()
+                        .HasForeignKey("SubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_method_setup_subscription_subscription_id");
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("PaymentAccount");
+
+                    b.Navigation("PaymentMethod");
+
+                    b.Navigation("Subscription");
                 });
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Payment", b =>

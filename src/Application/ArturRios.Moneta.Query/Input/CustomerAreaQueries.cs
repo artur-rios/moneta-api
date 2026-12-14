@@ -37,3 +37,10 @@ public class GetBillPageQuery : BaseQuery
 {
     public Guid BillId { get; set; }
 }
+
+/// <summary><c>GET /api/customer-area/payment-methods</c> (UC-31, FR-PM-04).</summary>
+public class ListCustomerMethodsQuery : BaseQuery
+{
+    /// <summary>The customer of the request's session (FR-AU-12).</summary>
+    public Guid CustomerId { get; set; }
+}
