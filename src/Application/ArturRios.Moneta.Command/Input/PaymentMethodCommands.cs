@@ -53,3 +53,10 @@ public class ChooseSubscriptionMethodsCommand : CustomerMethodCommand
     /// <summary>Left out, the subscription has no backup.</summary>
     public Guid? BackupMethodId { get; set; }
 }
+
+/// <summary>UC-32: removes the customer's saved method <see cref="MethodId" />.</summary>
+public class RemovePaymentMethodCommand : CustomerMethodCommand
+{
+    [JsonIgnore]
+    public Guid MethodId { get; set; }
+}

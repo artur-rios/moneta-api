@@ -139,6 +139,7 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<ReceiveNotificationCommand, NotificationCommandOutput>,
             ReceiveNotificationCommandHandler>();
         services.AddScoped<IScheduledJob, SettlePaymentsJob>();
+        services.AddScoped<IScheduledJob, RemoveSavedMethodsJob>();
         services.AddScoped<IValidator<SetCheckoutCustomerCommand>, SetCheckoutCustomerCommandValidator>();
         services.AddScoped<ICommandHandlerAsync<SetCheckoutCustomerCommand, CheckoutPageCommandOutput>,
             SetCheckoutCustomerCommandHandler>();
@@ -194,6 +195,10 @@ public static class CommandRegistration
 
         // UC-31.
         services.AddScoped<MethodSetups>();
+        // UC-32.
+        services.AddScoped<MethodRemovals>();
+        services.AddScoped<ICommandHandlerAsync<RemovePaymentMethodCommand, RemovedMethodCommandOutput>,
+            RemovePaymentMethodCommandHandler>();
         services.AddScoped<ICommandHandlerAsync<StartMethodSetupCommand, MethodSetupCommandOutput>,
             StartMethodSetupCommandHandler>();
         services.AddScoped<ICommandHandlerAsync<PrepareSetupCardEntryCommand, MethodSetupCommandOutput>,

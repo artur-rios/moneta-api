@@ -97,7 +97,7 @@ public class RenewalTests
         new ReceiveNotificationCommandHandler(_accounts, _notifications, _gateways,
                 new CheckoutPayments(new CheckoutPages(_checkouts, _orders, _clock), _checkouts, _customers, _methods,
                     _subscriptions, _bills, _payments, _gateways, _events, new TestLinks(), new TestTransactions(),
-                    _clock), Renewals(), TestSetups.None(_gateways, _clock), _clock,
+                    _clock), Renewals(), TestSetups.None(_gateways, _clock), TestSetups.NoRemovals(_gateways, _clock), _clock,
                 NullLogger<ReceiveNotificationCommandHandler>.Instance)
             .HandleAsync(new ReceiveNotificationCommand
             {

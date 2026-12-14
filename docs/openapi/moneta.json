@@ -3686,12 +3686,98 @@
         ]
       }
     },
+    "/api/customer-area/payment-methods/{id}": {
+      "delete": {
+        "tags": [
+          "CustomerAreaMethods"
+        ],
+        "summary": "Chooses the subscription's default method and an optional backup different from it (step 6). 400 for a backup\nequal to the default (AF-05), or a card that cannot pay in the subscription's currency (AF-10); 404 for another\ncustomer's subscription or method (AF-06); 409 for a canceled subscription or a method no longer chargeable.",
+        "operationId": "CustomerAreaMethods_RemoveMethod",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedMethodCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedMethodCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedMethodCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedMethodCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedMethodCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedMethodCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedMethodCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedMethodCommandOutputDataOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "UiToken": [ ]
+          }
+        ]
+      }
+    },
     "/api/customer-area/subscriptions/{id}/methods": {
       "put": {
         "tags": [
           "CustomerAreaMethods"
         ],
-        "summary": "Chooses the subscription's default method and an optional backup different from it (step 6). 400 for a backup\nequal to the default (AF-05), or a card that cannot pay in the subscription's currency (AF-10); 404 for another\ncustomer's subscription or method (AF-06); 409 for a canceled subscription or a method no longer chargeable.",
         "operationId": "CustomerAreaMethods_ChooseMethods",
         "parameters": [
           {
@@ -13622,6 +13708,57 @@
         },
         "additionalProperties": false
       },
+      "RemovedMethodCommandOutput": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/CustomerMethodView"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemovedMethodCommandOutputDataOutput": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "errors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "success": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RemovedMethodCommandOutput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "ReplacePaymentCredentialsCommand": {
         "type": "object",
         "properties": {
@@ -13737,7 +13874,8 @@
       "SavedMethodState": {
         "enum": [
           "Usable",
-          "Unusable"
+          "Unusable",
+          "Removed"
         ],
         "type": "string"
       },

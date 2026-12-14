@@ -137,6 +137,32 @@ public class Subscription : Entity<long>
         BackupMethodId = backupMethod?.Id;
     }
 
+    /// <summary>
+    ///     FR-PA-12 (UC-32 step 3, AF-01): <paramref name="method" /> is no longer charged. As the default, the backup takes
+    ///     its place when it can still be charged; without one, the subscription has no method and its bills are emailed
+    ///     to be paid. As the backup, it is simply cleared.
+    /// </summary>
+    /// <param name="method">Compared by its key; the backup is read with its account loaded.</param>
+    /// <returns>Whether the subscription used it.</returns>
+    public bool DropMethod(PaymentMethod method)
+    {
+        if (DefaultMethodId == method.Id)
+        {
+            UseMethods(BackupMethod is { Usable: true } backup ? backup : null, null);
+
+            return true;
+        }
+
+        if (BackupMethodId == method.Id)
+        {
+            UseMethods(DefaultMethod, null);
+
+            return true;
+        }
+
+        return false;
+    }
+
     /// <summary>FR-SB-26: set or clear the cancellation at the end of the period.</summary>
     public void SetCancelAtPeriodEnd(bool cancel) => CancelAtPeriodEnd = cancel;
 

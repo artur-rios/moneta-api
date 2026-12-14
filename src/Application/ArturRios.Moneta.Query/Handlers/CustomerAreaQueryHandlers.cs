@@ -1,6 +1,7 @@
 using ArturRios.Data.Relational.Core.Interfaces;
 using ArturRios.Mediator.Query.Interfaces;
 using ArturRios.Moneta.Domain.Entities;
+using ArturRios.Moneta.Domain.Enums;
 using ArturRios.Moneta.Query.Input;
 using ArturRios.Moneta.Query.Output;
 using ArturRios.Moneta.Shared.Customers;
@@ -171,7 +172,8 @@ public class ListCustomerMethodsQueryHandler(IAsyncReadOnlyRepository<PaymentMet
         CancellationToken cancellationToken = default)
     {
         var found = await methods.Query().AsNoTracking()
-            .Where(x => x.Customer.PublicId == query.CustomerId && x.Customer.DeletedAt == null)
+            .Where(x => x.Customer.PublicId == query.CustomerId && x.Customer.DeletedAt == null &&
+                        x.State != SavedMethodState.Removed)
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .ToListAsync(cancellationToken);
 

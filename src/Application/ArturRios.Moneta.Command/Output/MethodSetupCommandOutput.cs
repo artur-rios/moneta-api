@@ -23,3 +23,9 @@ public class SubscriptionMethodsCommandOutput : CommandOutput
 
     public CustomerMethodView? BackupMethod { get; init; }
 }
+
+/// <summary>UC-32: the method removed.</summary>
+public class RemovedMethodCommandOutput : CommandOutput
+{
+    public CustomerMethodView Method { get; set; } = null!;
+}

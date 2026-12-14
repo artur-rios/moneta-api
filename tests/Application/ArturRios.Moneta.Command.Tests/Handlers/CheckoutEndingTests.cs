@@ -120,7 +120,7 @@ public class CheckoutEndingTests
             }, Ct);
 
     private Task<DataOutput<NotificationCommandOutput?>> Receive(GatewayNotification notification) =>
-        new ReceiveNotificationCommandHandler(_accounts, _notifications, _gateways, Payments(), Renewals(), TestSetups.None(_gateways, _clock), _clock,
+        new ReceiveNotificationCommandHandler(_accounts, _notifications, _gateways, Payments(), Renewals(), TestSetups.None(_gateways, _clock), TestSetups.NoRemovals(_gateways, _clock), _clock,
                 NullLogger<ReceiveNotificationCommandHandler>.Instance)
             .HandleAsync(new ReceiveNotificationCommand
             {

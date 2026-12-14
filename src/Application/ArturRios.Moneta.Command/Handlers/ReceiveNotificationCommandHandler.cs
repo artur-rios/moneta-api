@@ -25,6 +25,7 @@ public class ReceiveNotificationCommandHandler(
     CheckoutPayments payments,
     Renewals renewals,
     MethodSetups setups,
+    MethodRemovals removals,
     TimeProvider clock,
     ILogger<ReceiveNotificationCommandHandler> logger)
     : ICommandHandlerAsync<ReceiveNotificationCommand, NotificationCommandOutput>
@@ -94,6 +95,7 @@ public class ReceiveNotificationCommandHandler(
         // A subscription bill's payment (UC-26 AF-03), a card being added (UC-31), else a checkout's (UC-20).
         var application = await renewals.ApplyAsync(account, @event, cancellationToken) ??
                           await setups.ApplyAsync(account, @event, cancellationToken) ??
+                          await removals.ApplyAsync(account, @event, cancellationToken) ??
                           await payments.ApplyAsync(account, @event, cancellationToken);
 
         if (received is null)

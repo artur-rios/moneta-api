@@ -72,6 +72,12 @@ public static class PaymentMethodMessages
     /// <summary>FR-PM-09: reported revoked, or its account removed.</summary>
     public const string MethodUnusable = "This payment method can no longer be charged; choose another.";
 
+    /// <summary>UC-32 step 4.</summary>
+    public const string MethodRemoved = "The payment method is removed.";
+
+    /// <summary>UC-32: the removal and its subscriptions' move could not be saved together.</summary>
+    public const string RemovalFailed = "The payment method could not be removed right now. Try again later.";
+
     public static readonly IReadOnlyDictionary<string, int> StatusCodes = new Dictionary<string, int>
     {
         [Listed] = 200,
@@ -79,6 +85,7 @@ public static class PaymentMethodMessages
         [Retrieved] = 200,
         [Saved] = 200,
         [MethodsChosen] = 200,
+        [MethodRemoved] = 200,
         [NeedsCustomer] = 202,
         [Processing] = 202,
         [SubscriptionNotFound] = 404,
@@ -93,6 +100,7 @@ public static class PaymentMethodMessages
         [CardCurrencyMismatch] = 402,
         [CardAccountFailed] = 503,
         [CardUnavailable] = 503,
+        [RemovalFailed] = 503,
         [DefaultRequired] = 400,
         [BackupSameAsDefault] = 400,
         [BrazilianCardForOtherCurrency] = 400,
