@@ -49,6 +49,12 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
 
     public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
 
+    public DbSet<Customer> Customers => Set<Customer>();
+
+    public DbSet<Checkout> Checkouts => Set<Checkout>();
+
+    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.UseSnakeCaseNamingConvention();
 
@@ -73,5 +79,8 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
         modelBuilder.Entity<WebhookEndpoint>().Configure();
         modelBuilder.Entity<Event>().Configure();
         modelBuilder.Entity<WebhookDelivery>().Configure();
+        modelBuilder.Entity<Customer>().Configure();
+        modelBuilder.Entity<Checkout>().Configure();
+        modelBuilder.Entity<IdempotencyRecord>().Configure();
     }
 }

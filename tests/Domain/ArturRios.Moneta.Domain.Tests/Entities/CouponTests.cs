@@ -62,4 +62,103 @@ public class CouponTests
     [InlineData("Save10", "SAVE10")]
     public void GivenACode_WhenItIsNormalized_ThenCaseIsIgnored(string code, string expected) =>
         Assert.Equal(expected, Coupon.Normalize(code));
+
+    private Price PriceOf(Product product, long? brl = 1000, long? usd = null) =>
+        Price.Create(product, new PriceTerms(brl, usd, PriceInterval.Monthly, null, false), s_admin, s_now);
+
+    [UnitFact]
+    public void GivenAUsableCoupon_WhenCheckedForAPriceOfItsProduct_ThenNothingRefusesIt()
+    {
+        // Given
+        var plan = Product.Create(_seller, "Pro", null, ProductKind.Plan, s_admin, s_now);
+
+        // When
+        var refusal = Create(plan).RefusalFor(PriceOf(plan), s_now);
+
+        // Then
+        Assert.Null(refusal);
+    }
+
+    [UnitFact]
+    public void GivenACouponForEveryProduct_WhenCheckedForAnyPrice_ThenNothingRefusesIt() =>
+        Assert.Null(Create().RefusalFor(PriceOf(Product.Create(_seller, "Any", null, ProductKind.Plan, s_admin, s_now)),
+            s_now));
+
+    [UnitFact]
+    public void GivenAnArchivedCoupon_WhenChecked_ThenItIsRefusedAsArchived()
+    {
+        // Given
+        var coupon = Create();
+        coupon.Archive(s_admin, s_now);
+
+        // When, Then
+        Assert.Equal(CouponRefusal.Archived,
+            coupon.RefusalFor(PriceOf(Product.Create(_seller, "Pro", null, ProductKind.Plan, s_admin, s_now)), s_now));
+    }
+
+    [UnitTheory]
+    [InlineData(-1, null)]
+    [InlineData(0, CouponRefusal.Expired)]
+    [InlineData(1, CouponRefusal.Expired)]
+    public void GivenAnExpiry_WhenCheckedAroundIt_ThenItIsRefusedFromItsExpiryOn(int secondsAfter,
+        CouponRefusal? expected)
+    {
+        // Given
+        var coupon = Create();
+
+        // When
+        var refusal = coupon.RefusalFor(PriceOf(Product.Create(_seller, "Pro", null, ProductKind.Plan, s_admin, s_now)),
+            s_now.AddDays(10).AddSeconds(secondsAfter));
+
+        // Then
+        Assert.Equal(expected, refusal);
+    }
+
+    [UnitFact]
+    public void GivenACouponAtItsLimit_WhenCounted_ThenItIsUsedUp()
+    {
+        // Given
+        var coupon = Coupon.Create(_seller,
+            new CouponTerms("ONCE", 10, null, null, CouponDuration.Once, null, null, 2), [], s_admin, s_now);
+        var price = PriceOf(Product.Create(_seller, "Pro", null, ProductKind.Plan, s_admin, s_now));
+
+        // When
+        coupon.CountUse();
+        var afterOne = coupon.RefusalFor(price, s_now);
+        coupon.CountUse();
+
+        // Then
+        Assert.Null(afterOne);
+        Assert.Equal(2, coupon.Uses);
+        Assert.Equal(CouponRefusal.UsedUp, coupon.RefusalFor(price, s_now));
+    }
+
+    [UnitFact]
+    public void GivenACouponForOtherProducts_WhenChecked_ThenItIsNotForThisOne()
+    {
+        // Given
+        var coupon = Create(Product.Create(_seller, "Other", null, ProductKind.Plan, s_admin, s_now));
+
+        // When, Then
+        Assert.Equal(CouponRefusal.NotForProduct,
+            coupon.RefusalFor(PriceOf(Product.Create(_seller, "Pro", null, ProductKind.Plan, s_admin, s_now)), s_now));
+    }
+
+    [UnitTheory]
+    [InlineData("USD", 1000L, null, CouponRefusal.Currency)]
+    [InlineData("USD", 1000L, 200L, null)]
+    [InlineData("BRL", 1000L, null, null)]
+    [InlineData("BRL", null, 200L, CouponRefusal.Currency)]
+    public void GivenAFixedAmountCoupon_WhenCheckedForAPrice_ThenThePriceNeedsAnAmountInItsCurrency(string currency,
+        long? brl, long? usd, CouponRefusal? expected)
+    {
+        // Given
+        var coupon = Coupon.Create(_seller,
+            new CouponTerms("FIXED", null, 500, currency, CouponDuration.Once, null, null, null), [], s_admin, s_now);
+
+        // When, Then
+        Assert.Equal(expected,
+            coupon.RefusalFor(PriceOf(Product.Create(_seller, "Pro", null, ProductKind.Plan, s_admin, s_now), brl, usd),
+                s_now));
+    }
 }

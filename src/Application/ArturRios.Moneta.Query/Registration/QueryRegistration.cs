@@ -59,6 +59,10 @@ public static class QueryRegistration
         services.AddScoped<IQueryHandlerAsync<ListDeliveriesQuery, DeliveriesQueryOutput>,
             ListDeliveriesQueryHandler>();
 
+        // UC-19.
+        services.AddScoped<IQueryHandlerAsync<ListAppProductsQuery, AppProductsQueryOutput>,
+            ListAppProductsQueryHandler>();
+
         return services;
     }
 }

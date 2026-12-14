@@ -1,0 +1,68 @@
+using ArturRios.Mediator.Command;
+using ArturRios.Mediator.Query;
+using ArturRios.Moneta.Command.Input;
+using ArturRios.Moneta.Command.Output;
+using ArturRios.Moneta.Query.Input;
+using ArturRios.Moneta.Query.Output;
+using ArturRios.Moneta.Shared.Apps;
+using ArturRios.Moneta.Shared.Messages;
+using ArturRios.Moneta.WebApi.AppApi;
+using ArturRios.Moneta.WebApi.Security;
+using ArturRios.Output;
+using ArturRios.Util.WebApi.AspNetCore;
+using ArturRios.Util.WebApi.Security.Attributes;
+using ArturRios.Util.WebApi.Security.Extensions;
+using Microsoft.AspNetCore.Mvc;
+
+namespace ArturRios.Moneta.WebApi.Controllers;
+
+/// <summary>
+///     The App API's catalogue (FR-CT-10): the seller's products and prices that are not archived, for its apps to
+///     open checkouts with. A suspended seller's apps are refused (FR-PL-12).
+/// </summary>
+[Route("api/v1/products")]
+[RoleRequirement((int)CallerKind.App)]
+public class AppProductsController(QueryMediator queryMediator) : Controller
+{
+    /// <summary>Each product not archived, oldest first, with its prices not archived and one amount per currency.</summary>
+    [HttpGet]
+    [ProducesResponseType<DataOutput<IReadOnlyList<AppProductView>>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<IReadOnlyList<AppProductView>>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<IReadOnlyList<AppProductView>>>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<DataOutput<IReadOnlyList<AppProductView>?>>> List() =>
+        (await queryMediator.ExecuteQueryAsync<ListAppProductsQuery, AppProductsQueryOutput>(
+            new ListAppProductsQuery { IntegrationId = HttpContext.GetUser<MonetaCaller>()!.Id },
+            HttpContext.RequestAborted))
+        .Select(output => output.Products)
+        .ToActionResult(statusMap: AppMessages.StatusCodes);
+}
+
+/// <summary>Checkouts, opened by the seller's apps (UC-19).</summary>
+[Route("api/v1/checkouts")]
+[RoleRequirement((int)CallerKind.App)]
+public class AppCheckoutsController(CommandMediator commandMediator) : Controller
+{
+    /// <summary>
+    ///     Opens a checkout for one price: 201 with the checkout and the address of its page, to send the customer to.
+    ///     400 names each invalid field or the coupon's reason; 404 for a price or customer of no checkout's seller; 409
+    ///     for an archived product or price; 422 for an <c>Idempotency-Key</c> already used for another request. A repeat
+    ///     with the same key within 24 hours returns the first checkout.
+    /// </summary>
+    [HttpPost]
+    [Idempotent]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<DataOutput<AppCheckoutView?>>> Open([FromBody] OpenCheckoutCommand command)
+    {
+        command.IntegrationId = HttpContext.GetUser<MonetaCaller>()!.Id;
+
+        return (await commandMediator.ExecuteCommandAsync<OpenCheckoutCommand, CheckoutCommandOutput>(command))
+            .Select(output => output.Checkout)
+            .ToActionResult(statusMap: CheckoutMessageMap.StatusCodes);
+    }
+}
