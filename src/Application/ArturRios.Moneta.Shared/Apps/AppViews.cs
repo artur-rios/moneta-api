@@ -170,3 +170,28 @@ public sealed record AppRefundView(
     public static AppRefundView From(Refund refund) => new(refund.PublicId, refund.Payment.PublicId, refund.Amount,
         refund.Payment.Bill.Currency, refund.Kind, refund.State);
 }
+
+/// <summary>The App API's Customer (§5.11); after a deletion (FR-CU-06) the erased fields are <c>null</c>.</summary>
+public sealed record AppCustomerView(
+    Guid Id,
+    string? Email,
+    string? Name,
+    string BillingCountry,
+    string? Reference,
+    DateTimeOffset? DeletedAt)
+{
+    public static AppCustomerView From(Customer customer) => new(customer.PublicId, customer.Email, customer.Name,
+        customer.BillingCountry, customer.Reference, customer.DeletedAt);
+}
+
+/// <summary>UC-40 step 3 (App API): a Customer with its subscriptions, bills and payments (§5.11).</summary>
+public sealed record AppCustomerRecordsView(
+    Guid Id,
+    string? Email,
+    string? Name,
+    string BillingCountry,
+    string? Reference,
+    DateTimeOffset? DeletedAt,
+    IReadOnlyList<AppSubscriptionView> Subscriptions,
+    IReadOnlyList<AppBillView> Bills,
+    IReadOnlyList<AppPaymentView> Payments);

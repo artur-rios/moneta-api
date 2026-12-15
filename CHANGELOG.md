@@ -256,6 +256,13 @@ All notable changes to this project are documented here. The format follows
   within its seller, keeping the seller's, the customer's, the bill's and the payment's data as of payment, and emails
   it to the customer in Portuguese or English. `GET /api/customer-area/bills` names each bill's receipt, and
   `GET /api/customer-area/receipts/{id}` answers it, `404` for another customer's. The `AddReceipts` migration adds the `receipt` table.
+- Customers (UC-40, moneta-docs#41). The App API creates a customer with `POST /api/v1/customers` (idempotent; 409
+  when the seller already has the email in any case, 400 naming an invalid field), finds them by `email` or
+  `reference` with `GET /api/v1/customers`, and reads one with their subscriptions, bills and payments at
+  `GET /api/v1/customers/{id}`. In the seller area, members search customers by part of their email, name or reference
+  (`GET /api/sellers/{sellerId}/customers?search=`) and open one, with their bills, payments and refunds
+  (`GET .../customers/{id}`); an Owner or Admin downloads everything kept about them as one JSON file
+  (`GET .../customers/{id}/export`, 403 for a Viewer). Another seller's customer is answered 404 everywhere.
 
 ### Removed
 

@@ -164,6 +164,11 @@ public static class CommandRegistration
         services.AddScoped<Renewals>();
         services.AddScoped<IScheduledJob, RenewSubscriptionsJob>();
 
+        // UC-40: the App API creates customers.
+        services.AddScoped<IValidator<CreateAppCustomerCommand>, CreateAppCustomerCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<CreateAppCustomerCommand, AppCustomerCommandOutput>,
+            CreateAppCustomerCommandHandler>();
+
         // UC-37.
         services.AddScoped<IValidator<CreateSessionLinkCommand>, CreateSessionLinkCommandValidator>();
         services.AddScoped<ICommandHandlerAsync<CreateSessionLinkCommand, SessionLinkCommandOutput>,

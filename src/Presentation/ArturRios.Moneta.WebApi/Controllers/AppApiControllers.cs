@@ -91,8 +91,61 @@ public class AppCheckoutsController(CommandMediator commandMediator) : Controlle
 /// <summary>The seller's customers, for its apps: a session link opens a customer's area (UC-37).</summary>
 [Route("api/v1/customers")]
 [RoleRequirement((int)CallerKind.App)]
-public class AppCustomersController(CommandMediator commandMediator) : Controller
+public class AppCustomersController(CommandMediator commandMediator, QueryMediator queryMediator) : Controller
 {
+    private Guid IntegrationId => HttpContext.GetUser<MonetaCaller>()!.Id;
+
+    /// <summary>
+    ///     Creates a customer of the key's seller (UC-40): 201 with the Customer. 400 naming an invalid email, name,
+    ///     billing country, tax number (a CPF or CNPJ for Brazil) or a reference over 200 characters; 409 when a customer of
+    ///     the seller already has the email, in any case. Takes an <c>Idempotency-Key</c>.
+    /// </summary>
+    [HttpPost]
+    [Idempotent]
+    [ProducesResponseType<DataOutput<AppCustomerView>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<DataOutput<AppCustomerView>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<AppCustomerView>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<AppCustomerView>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<AppCustomerView>>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<DataOutput<AppCustomerView?>>> Create([FromBody] CreateAppCustomerCommand command)
+    {
+        command.IntegrationId = IntegrationId;
+
+        return (await commandMediator.ExecuteCommandAsync<CreateAppCustomerCommand, AppCustomerCommandOutput>(command))
+            .Select(output => output.Customer)
+            .ToActionResult(statusMap: AppCustomerMessages.StatusCodes);
+    }
+
+    /// <summary>
+    ///     The key's seller's customers with this <c>email</c> (ignoring case) or <c>reference</c>; 400 when neither is
+    ///     given (UC-40).
+    /// </summary>
+    [HttpGet]
+    [ProducesResponseType<DataOutput<IReadOnlyList<AppCustomerView>>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<IReadOnlyList<AppCustomerView>>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<IReadOnlyList<AppCustomerView>>>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<DataOutput<IReadOnlyList<AppCustomerView>?>>> Find([FromQuery] string? email,
+        [FromQuery] string? reference) =>
+        (await queryMediator.ExecuteQueryAsync<FindAppCustomersQuery, AppCustomersQueryOutput>(
+            new FindAppCustomersQuery { IntegrationId = IntegrationId, Email = email, Reference = reference },
+            HttpContext.RequestAborted))
+        .Select(output => output.Customers)
+        .ToActionResult(statusMap: AppCustomerMessages.StatusCodes);
+
+    /// <summary>
+    ///     A customer of the key's seller, with their <c>subscriptions</c>, <c>bills</c> and <c>payments</c> (UC-40); 404
+    ///     for any other.
+    /// </summary>
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType<DataOutput<AppCustomerRecordsView>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<AppCustomerRecordsView>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<AppCustomerRecordsView>>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DataOutput<AppCustomerRecordsView?>>> Get(Guid id) =>
+        (await queryMediator.ExecuteQueryAsync<GetAppCustomerQuery, AppCustomerQueryOutput>(
+            new GetAppCustomerQuery { IntegrationId = IntegrationId, CustomerId = id }, HttpContext.RequestAborted))
+        .Select(output => output.Customer)
+        .ToActionResult(statusMap: AppCustomerMessages.StatusCodes);
+
     /// <summary>
     ///     A session link for a customer of the key's seller (FR-CA-01): 201 with the address that opens their customer
     ///     area once, within 15 minutes, and when it stops working. <c>returnUrl</c>, an absolute <c>https</c> address,

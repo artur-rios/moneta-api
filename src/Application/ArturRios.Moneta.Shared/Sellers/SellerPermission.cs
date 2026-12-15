@@ -28,5 +28,8 @@ public enum SellerPermission
     ManageSubscriptions,
 
     /// <summary>UC-34: refund payments: Owners and Admins.</summary>
-    RefundPayments
+    RefundPayments,
+
+    /// <summary>UC-40 step 4: export a customer's data, on their request: Owners and Admins (AF-04).</summary>
+    ExportCustomers
 }
