@@ -153,6 +153,27 @@ public class CustomerAreaQueryHandlerTests
     }
 
     [UnitFact]
+    public async Task GivenARefundedPayment_WhenTheCustomerReadsTheirBills_ThenItsRefundsAreShownOldestFirst()
+    {
+        // Given (UC-34, FR-CA-05)
+        var (_, _, payment) = await SubscribeAsync(_ada);
+        var failed = Refund.Start(payment, 1_000, RefundKind.Seller, "member", s_now);
+        failed.Fail(s_now);
+        var refunded = Refund.Start(payment, 1_500, RefundKind.Seller, "member", s_now.AddMinutes(1));
+        refunded.Succeed(s_now.AddMinutes(2));
+
+        // When
+        var output = await new ListCustomerBillsQueryHandler(_bills, _payments)
+            .HandleAsync(new ListCustomerBillsQuery { CustomerId = _ada.PublicId }, Token);
+
+        // Then
+        var refunds = Assert.Single(Assert.Single(output.Data!.Bills).Payments).Refunds;
+        Assert.Equal([(failed.PublicId, 1_000L, RefundState.Failed), (refunded.PublicId, 1_500L, RefundState.Succeeded)],
+            refunds.Select(x => (x.Id, x.Amount, x.State)));
+        Assert.Equal(s_now.AddMinutes(2), refunds[1].SettledAt);
+    }
+
+    [UnitFact]
     public async Task GivenACustomer_WhenTheyReadTheirDetails_ThenTheirNameCountryAndTaxNumberAreShown()
     {
         await _customers.CreateAsync(_ada, Token);

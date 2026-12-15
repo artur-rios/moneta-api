@@ -171,5 +171,33 @@ internal static class BillingDbMap
             .HasFilter("attempt = 0 AND state = 'Pending'").HasDatabaseName("ix_payment_bill_id_pending_by_customer");
         payment.HasIndex(x => new { x.PaymentAccountId, x.CompanyReference }).IsUnique()
             .HasFilter("company_reference IS NOT NULL");
+        payment.Ignore(x => x.Refundable);
+    }
+
+    public static void Configure(this EntityTypeBuilder<Refund> refund)
+    {
+        refund.ToTable("refund");
+        refund.HasKey(x => x.Id);
+        refund.Property(x => x.PublicId).IsRequired();
+        refund.HasIndex(x => x.PublicId).IsUnique();
+        refund.Property(x => x.Amount).IsRequired();
+        refund.Property(x => x.Kind).IsRequired().HasConversion<string>().HasMaxLength(32);
+        refund.Property(x => x.State).IsRequired().HasConversion<string>().HasMaxLength(16);
+        refund.Property(x => x.RequestedBy).IsRequired().HasMaxLength(64);
+        refund.Property(x => x.CompanyReference).HasMaxLength(255);
+        refund.Property(x => x.IdempotencyKey).IsRequired();
+        refund.HasIndex(x => x.IdempotencyKey).IsUnique();
+        refund.Property(x => x.CreatedAt).IsRequired();
+        refund.HasOne(x => x.Payment).WithMany(x => x.Refunds).HasForeignKey(x => x.PaymentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        refund.HasIndex(x => x.PaymentId);
+
+        // The company's notifications find a refund by its id; a call still unanswered has none yet (FR-RF-08).
+        refund.HasIndex(x => x.CompanyReference).HasFilter("company_reference IS NOT NULL");
+        refund.Property(x => x.AskedAt).IsRequired();
+
+        // One refund of a payment awaits its company at a time, so two never return more than the payment took.
+        refund.HasIndex(x => x.PaymentId, "ix_refund_payment_id_pending").IsUnique().HasFilter("state = 'Pending'")
+            .HasDatabaseName("ix_refund_payment_id_pending");
     }
 }

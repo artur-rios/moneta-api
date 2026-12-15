@@ -156,3 +156,17 @@ public sealed record AppPaymentView(
 
 /// <summary>§5.11's Session link: the address that opens the customer's area once, and when it stops working (FR-CA-01).</summary>
 public sealed record AppSessionLinkView(Uri Url, DateTimeOffset ExpiresAt);
+
+/// <summary>The App API's Refund (§5.11).</summary>
+public sealed record AppRefundView(
+    Guid Id,
+    Guid PaymentId,
+    long Amount,
+    string Currency,
+    RefundKind Kind,
+    RefundState State)
+{
+    /// <param name="refund">With its payment and the payment's bill loaded.</param>
+    public static AppRefundView From(Refund refund) => new(refund.PublicId, refund.Payment.PublicId, refund.Amount,
+        refund.Payment.Bill.Currency, refund.Kind, refund.State);
+}

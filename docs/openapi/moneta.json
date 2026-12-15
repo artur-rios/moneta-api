@@ -8473,6 +8473,196 @@
         ]
       }
     },
+    "/api/sellers/{sellerId}/payments/{id}/refunds": {
+      "post": {
+        "tags": [
+          "SellerPayments"
+        ],
+        "summary": "Refunds `amount`, in the payment's currency's minor units, or whatever remains when it is left out,\nthrough the account that took the payment: 201 once the company returned the money, 202 while it confirms\nit. 400 for an amount of zero or less or more than what remains, or nothing left to refund (AF-01); 403 for a\nViewer (AF-05) or a suspended seller; 404 for a payment of another seller (AF-06); 409 while another refund\nof the payment is being confirmed; 422 past the company's time limit, 90 days for Pix (AF-02), or when the\ncompany refuses or fails the refund (AF-04); 503 when the company could not be reached and nothing was\nrefunded (AF-03).",
+        "operationId": "SellerPayments_Refund",
+        "parameters": [
+          {
+            "name": "sellerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundPaymentCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundPaymentCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundPaymentCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCommandOutputDataOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "UiToken": [ ]
+          }
+        ]
+      }
+    },
     "/api/sellers/{sellerId}/settings": {
       "get": {
         "tags": [
@@ -9583,6 +9773,36 @@
             "items": {
               "$ref": "#/components/schemas/AppProductView"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "AppRefundView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paymentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RefundKind"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RefundState"
           }
         },
         "additionalProperties": false
@@ -11185,6 +11405,15 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "refunds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CustomerRefundView"
+            }
           }
         },
         "additionalProperties": false
@@ -11261,6 +11490,37 @@
             "items": {
               "$ref": "#/components/schemas/CustomerPriceOption"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CustomerRefundView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RefundKind"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RefundState"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "settledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         },
         "additionalProperties": false
@@ -13708,6 +13968,86 @@
         },
         "additionalProperties": false
       },
+      "RefundCommandOutput": {
+        "type": "object",
+        "properties": {
+          "refund": {
+            "$ref": "#/components/schemas/AppRefundView"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RefundCommandOutputDataOutput": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "errors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "success": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefundCommandOutput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RefundKind": {
+        "enum": [
+          "Automatic",
+          "Seller",
+          "ManualPixRecorded"
+        ],
+        "type": "string"
+      },
+      "RefundPaymentCommand": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RefundState": {
+        "enum": [
+          "Pending",
+          "Succeeded",
+          "Failed"
+        ],
+        "type": "string"
+      },
       "RemovedMethodCommandOutput": {
         "type": "object",
         "properties": {
@@ -15108,6 +15448,9 @@
     },
     {
       "name": "SellerMembers"
+    },
+    {
+      "name": "SellerPayments"
     },
     {
       "name": "SellerSettings"

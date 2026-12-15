@@ -96,4 +96,10 @@ public static class TestSetups
     /// <summary>UC-31 AF-11's card updates, with no saved method to apply a notification to.</summary>
     public static MethodUpdates NoUpdates(IPaymentGateways gateways, TimeProvider clock) => new(
         new AsyncFakeRepository<PaymentMethod, long>(), gateways, NoRemovals(gateways, clock));
+
+    /// <summary>UC-34's refunds, with no refund to apply a notification to.</summary>
+    public static Refunds NoRefunds(IPaymentGateways gateways, TimeProvider clock) => new(
+        new AsyncFakeRepository<Payment, long>(), new AsyncFakeRepository<Refund, long>(),
+        new AsyncFakeRepository<OutgoingEmail, long>(), new RecordingOutbox(), gateways, new RecordingEvents(),
+        new TestTransactions(), clock);
 }

@@ -62,6 +62,7 @@ public class ListCustomerBillsQueryHandler(
         var paid = (await payments.Query().AsNoTracking()
                 .Include(x => x.Bill)
                 .Include(x => x.PaymentMethod)
+                .Include(x => x.Refunds)
                 .Where(x => x.Bill.Customer.PublicId == query.CustomerId)
                 .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
                 .ToListAsync(cancellationToken))

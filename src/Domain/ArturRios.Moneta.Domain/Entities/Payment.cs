@@ -51,6 +51,21 @@ public class Payment : Entity<long>
     /// </summary>
     public DateTimeOffset? RefundDueAt { get; private set; }
 
+    /// <summary>Its refunds, failed ones included (§4.12).</summary>
+    public List<Refund> Refunds { get; init; } = [];
+
+    /// <summary>What remains to refund: nothing unless it succeeded, and less every refund not failed (FR-RF-05).</summary>
+    public long Refundable => State == PaymentState.Succeeded
+        ? Amount - Refunds.Where(x => x.State != RefundState.Failed).Sum(x => x.Amount)
+        : 0;
+
+    /// <summary>How long after a Pix payment its company still refunds it (FR-RF-06).</summary>
+    public static readonly TimeSpan PixRefundLimit = TimeSpan.FromDays(90);
+
+    /// <summary>Whether its company's time limit for a refund has passed: 90 days for Pix (FR-RF-06).</summary>
+    public bool PastRefundLimit(DateTimeOffset now) =>
+        Method is PaymentKind.Pix && SettledAt is { } settled && now - settled > PixRefundLimit;
+
     public static Payment Start(Bill bill, PaymentAccount account, Guid idempotencyKey, DateTimeOffset now) => new()
     {
         Bill = bill,

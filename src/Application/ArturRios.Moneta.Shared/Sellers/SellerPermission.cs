@@ -25,5 +25,8 @@ public enum SellerPermission
     Leave,
 
     /// <summary>UC-28, UC-29: change and cancel subscriptions.</summary>
-    ManageSubscriptions
+    ManageSubscriptions,
+
+    /// <summary>UC-34: refund payments: Owners and Admins.</summary>
+    RefundPayments
 }
