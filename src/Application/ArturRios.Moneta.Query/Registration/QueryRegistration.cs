@@ -77,6 +77,18 @@ public static class QueryRegistration
             ListCustomerBillsQueryHandler>();
         services.AddScoped<IQueryHandlerAsync<GetCustomerReceiptQuery, CustomerReceiptQueryOutput>,
             GetCustomerReceiptQueryHandler>();
+
+        // UC-40.
+        services.AddScoped<IQueryHandlerAsync<SearchSellerCustomersQuery, SellerCustomersQueryOutput>,
+            SearchSellerCustomersQueryHandler>();
+        services.AddScoped<IQueryHandlerAsync<GetSellerCustomerQuery, SellerCustomerQueryOutput>,
+            GetSellerCustomerQueryHandler>();
+        services.AddScoped<IQueryHandlerAsync<ExportSellerCustomerQuery, CustomerExportQueryOutput>,
+            ExportSellerCustomerQueryHandler>();
+        services.AddScoped<IQueryHandlerAsync<FindAppCustomersQuery, AppCustomersQueryOutput>,
+            FindAppCustomersQueryHandler>();
+        services.AddScoped<IQueryHandlerAsync<GetAppCustomerQuery, AppCustomerQueryOutput>,
+            GetAppCustomerQueryHandler>();
         services.AddScoped<IQueryHandlerAsync<GetCustomerDetailsQuery, CustomerDetailsQueryOutput>,
             GetCustomerDetailsQueryHandler>();
         services.AddScoped<IQueryHandlerAsync<ListCustomerMethodsQuery, CustomerMethodsQueryOutput>,

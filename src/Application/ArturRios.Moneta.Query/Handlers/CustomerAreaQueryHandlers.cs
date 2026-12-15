@@ -52,28 +52,11 @@ public class ListCustomerBillsQueryHandler(
     public async Task<DataOutput<CustomerBillsQueryOutput?>> HandleAsync(ListCustomerBillsQuery query,
         CancellationToken cancellationToken = default)
     {
-        var found = await bills.Query().AsNoTracking()
-            .Include(x => x.Subscription)
-            .Include(x => x.Lines)
-            .Include(x => x.Receipt)
-            .Where(x => x.Customer.PublicId == query.CustomerId)
-            .OrderByDescending(x => x.DueAt).ThenByDescending(x => x.Id)
-            .ToListAsync(cancellationToken);
-
-        var paid = (await payments.Query().AsNoTracking()
-                .Include(x => x.Bill)
-                .Include(x => x.PaymentMethod)
-                .Include(x => x.Refunds)
-                .Where(x => x.Bill.Customer.PublicId == query.CustomerId)
-                .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
-                .ToListAsync(cancellationToken))
-            .ToLookup(x => x.Bill.PublicId);
+        var found = await CustomerRecords.BillsAsync(bills, query.CustomerId, cancellationToken);
+        var paid = await CustomerRecords.PaymentsAsync(payments, query.CustomerId, cancellationToken);
 
         return DataOutput<CustomerBillsQueryOutput?>.New
-            .WithData(new CustomerBillsQueryOutput
-            {
-                Bills = [.. found.Select(bill => CustomerBillView.From(bill, paid[bill.PublicId]))]
-            })
+            .WithData(new CustomerBillsQueryOutput { Bills = CustomerRecords.BillViews(found, paid) })
             .WithMessage(CustomerAreaMessages.BillsRetrieved);
     }
 }
