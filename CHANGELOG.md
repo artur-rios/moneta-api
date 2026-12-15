@@ -273,6 +273,11 @@ All notable changes to this project are documented here. The format follows
   made before 1 January of the year the seller's retention period reaches back to, the change history entries from
   before it, and the customers created before it who have no bill, subscription or saved method left. Open bills are
   kept. A transaction-scoped advisory lock per seller keeps two scheduler instances from sweeping the same seller.
+- Reports in the seller area (UC-43, moneta-docs#44), for every member, over periods of UTC days (`from`, `to`; a
+  period ending before it starts is 400): `GET /api/sellers/{sellerId}/reports/charged` (charged, refunded and kept per
+  currency, `by=Day` or `Month`; by default the last 30 days), `.../reports/failures` (the payments that failed in the
+  period, and the subscriptions PastDue or Suspended now) and `.../reports/due` (the open bills due and the renewals of
+  the subscriptions not canceling, per currency; by default today and the next 29 days).
 
 ### Removed
 
