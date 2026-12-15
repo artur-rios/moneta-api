@@ -252,6 +252,10 @@ All notable changes to this project are documented here. The format follows
   again with the same idempotency key, every 5 minutes for 23 hours. The `settle-refunds` job also refunds in full a
   payment confirmed after its checkout ended (FR-CK-30). `GET /api/customer-area/bills` lists each payment's
   `refunds`. The `AddRefunds` migration adds the `refund` table.
+- Receipts (UC-36, FR-IV-03, FR-IV-04): the `issue-receipts` job gives every paid bill a receipt, numbered in sequence
+  within its seller, keeping the seller's, the customer's, the bill's and the payment's data as of payment, and emails
+  it to the customer in Portuguese or English. `GET /api/customer-area/bills` names each bill's receipt, and
+  `GET /api/customer-area/receipts/{id}` answers it, `404` for another customer's. The `AddReceipts` migration adds the `receipt` table.
 
 ### Removed
 

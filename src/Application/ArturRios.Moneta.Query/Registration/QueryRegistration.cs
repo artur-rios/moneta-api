@@ -75,6 +75,8 @@ public static class QueryRegistration
             ListCustomerSubscriptionsQueryHandler>();
         services.AddScoped<IQueryHandlerAsync<ListCustomerBillsQuery, CustomerBillsQueryOutput>,
             ListCustomerBillsQueryHandler>();
+        services.AddScoped<IQueryHandlerAsync<GetCustomerReceiptQuery, CustomerReceiptQueryOutput>,
+            GetCustomerReceiptQueryHandler>();
         services.AddScoped<IQueryHandlerAsync<GetCustomerDetailsQuery, CustomerDetailsQueryOutput>,
             GetCustomerDetailsQueryHandler>();
         services.AddScoped<IQueryHandlerAsync<ListCustomerMethodsQuery, CustomerMethodsQueryOutput>,

@@ -17,6 +17,7 @@ public class CustomerAreaQueryHandlerTests
     private readonly AsyncFakeRepository<Bill, long> _bills = new();
     private readonly AsyncFakeRepository<Payment, long> _payments = new();
     private readonly AsyncFakeRepository<Customer, long> _customers = new();
+    private readonly AsyncFakeRepository<Receipt, long> _receipts = new();
     private readonly Guid _person = Guid.NewGuid();
     private readonly Seller _seller = Seller.Create("Alpha", "BR", s_now.AddYears(-1));
     private readonly Integration _integration;
@@ -171,6 +172,57 @@ public class CustomerAreaQueryHandlerTests
         Assert.Equal([(failed.PublicId, 1_000L, RefundState.Failed), (refunded.PublicId, 1_500L, RefundState.Succeeded)],
             refunds.Select(x => (x.Id, x.Amount, x.State)));
         Assert.Equal(s_now.AddMinutes(2), refunds[1].SettledAt);
+    }
+
+    [UnitFact]
+    public async Task GivenAPaidBillWithItsReceipt_WhenTheCustomerReadsTheirBills_ThenTheReceiptIsNamed()
+    {
+        // Given (UC-36 step 2)
+        var (_, bill, payment) = await SubscribeAsync(_ada);
+        var receipt = Receipt.Issue(bill, payment, s_now);
+
+        // When
+        var view = Assert.Single((await new ListCustomerBillsQueryHandler(_bills, _payments)
+            .HandleAsync(new ListCustomerBillsQuery { CustomerId = _ada.PublicId }, Token)).Data!.Bills);
+
+        // Then
+        Assert.Equal((receipt.PublicId, 1L), (view.ReceiptId, view.ReceiptNumber));
+    }
+
+    [UnitFact]
+    public async Task GivenTheirReceipt_WhenTheCustomerReadsIt_ThenItsNumberAndContentAreShown()
+    {
+        // Given (FR-CA-05)
+        var (_, bill, payment) = await SubscribeAsync(_ada);
+        var receipt = Receipt.Issue(bill, payment, s_now);
+        await _receipts.CreateAsync(receipt, Token);
+
+        // When
+        var output = await new GetCustomerReceiptQueryHandler(_receipts)
+            .HandleAsync(new GetCustomerReceiptQuery { CustomerId = _ada.PublicId, ReceiptId = receipt.PublicId },
+                Token);
+
+        // Then
+        Assert.Equal([CustomerAreaMessages.ReceiptRetrieved], output.Messages);
+        var view = output.Data!.Receipt;
+        Assert.Equal((receipt.PublicId, 1L, s_now, "Alpha", bill.Total), (view.Id, view.Number, view.IssuedAt,
+            view.Content.Seller.Name, view.Content.Bill.Total));
+    }
+
+    [UnitFact]
+    public async Task GivenAnotherCustomersReceipt_WhenACustomerReadsIt_ThenItIsNotFound()
+    {
+        // FR-AU-12
+        var bob = Customer.Create(_seller, "bob@example.com", "Bob", "BR", null, s_now);
+        var (_, bill, payment) = await SubscribeAsync(bob);
+        var receipt = Receipt.Issue(bill, payment, s_now);
+        await _receipts.CreateAsync(receipt, Token);
+
+        var output = await new GetCustomerReceiptQueryHandler(_receipts)
+            .HandleAsync(new GetCustomerReceiptQuery { CustomerId = _ada.PublicId, ReceiptId = receipt.PublicId },
+                Token);
+
+        Assert.Equal([CustomerAreaMessages.ReceiptNotFound], output.Errors);
     }
 
     [UnitFact]

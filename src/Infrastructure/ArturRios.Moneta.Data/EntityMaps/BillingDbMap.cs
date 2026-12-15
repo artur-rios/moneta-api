@@ -174,6 +174,25 @@ internal static class BillingDbMap
         payment.Ignore(x => x.Refundable);
     }
 
+    public static void Configure(this EntityTypeBuilder<Receipt> receipt)
+    {
+        receipt.ToTable("receipt");
+        receipt.HasKey(x => x.Id);
+        receipt.Property(x => x.PublicId).IsRequired();
+        receipt.HasIndex(x => x.PublicId).IsUnique();
+        receipt.Property(x => x.Number).IsRequired();
+        receipt.Property(x => x.Content).IsRequired().HasColumnType("jsonb");
+        receipt.Property(x => x.IssuedAt).IsRequired();
+
+        // One receipt per paid bill, and numbers unique within the seller (FR-IV-03): two issuers at once never both
+        // save one.
+        receipt.HasOne(x => x.Bill).WithOne(x => x.Receipt).HasForeignKey<Receipt>(x => x.BillId)
+            .OnDelete(DeleteBehavior.Restrict);
+        receipt.HasIndex(x => x.BillId).IsUnique();
+        receipt.HasOne(x => x.Seller).WithMany().HasForeignKey(x => x.SellerId).OnDelete(DeleteBehavior.Restrict);
+        receipt.HasIndex(x => new { x.SellerId, x.Number }).IsUnique();
+    }
+
     public static void Configure(this EntityTypeBuilder<Refund> refund)
     {
         refund.ToTable("refund");

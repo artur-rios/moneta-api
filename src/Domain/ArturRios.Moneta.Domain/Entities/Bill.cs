@@ -178,6 +178,9 @@ public class Bill : Entity<long>
         ChangeStartsPeriod = change.StartsNewPeriod
     };
 
+    /// <summary>Its receipt, once paid and issued one (UC-36).</summary>
+    public Receipt? Receipt { get; set; }
+
     public void MarkPaid(DateTimeOffset now)
     {
         State = BillState.Paid;

@@ -1707,6 +1707,59 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.ToTable("product", (string)null);
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Receipt", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("BillId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("bill_id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("content");
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("issued_at");
+
+                    b.Property<long>("Number")
+                        .HasColumnType("bigint")
+                        .HasColumnName("number");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<long>("SellerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("seller_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_receipt");
+
+                    b.HasIndex("BillId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_receipt_bill_id");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_receipt_public_id");
+
+                    b.HasIndex("SellerId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_receipt_seller_id_number");
+
+                    b.ToTable("receipt", (string)null);
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Refund", b =>
                 {
                     b.Property<long>("Id")
@@ -2696,6 +2749,27 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.Navigation("Seller");
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Receipt", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Bill", "Bill")
+                        .WithOne("Receipt")
+                        .HasForeignKey("ArturRios.Moneta.Domain.Entities.Receipt", "BillId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_receipt_bill_bill_id");
+
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Seller", "Seller")
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_receipt_seller_seller_id");
+
+                    b.Navigation("Bill");
+
+                    b.Navigation("Seller");
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Refund", b =>
                 {
                     b.HasOne("ArturRios.Moneta.Domain.Entities.Payment", "Payment")
@@ -2855,6 +2929,8 @@ namespace ArturRios.Moneta.Data.Migrations
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Bill", b =>
                 {
                     b.Navigation("Lines");
+
+                    b.Navigation("Receipt");
                 });
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Integration", b =>

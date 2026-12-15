@@ -203,6 +203,10 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<RefundPaymentCommand, RefundCommandOutput>,
             RefundPaymentCommandHandler>();
         services.AddScoped<IScheduledJob, SettleRefundsJob>();
+
+        // UC-36: a receipt for every paid bill.
+        services.AddScoped<Receipts>();
+        services.AddScoped<IScheduledJob, IssueReceiptsJob>();
         services.AddScoped<MethodUpdates>();
         services.AddScoped<ICommandHandlerAsync<RemovePaymentMethodCommand, RemovedMethodCommandOutput>,
             RemovePaymentMethodCommandHandler>();
