@@ -135,15 +135,25 @@ public sealed record CustomerBillView(
     DateTimeOffset? PeriodEnd,
     IReadOnlyList<AppBillLine> Lines,
     IReadOnlyList<CustomerPaymentView> Payments,
-    bool Payable)
+    bool Payable,
+    Guid? ReceiptId,
+    long? ReceiptNumber)
 {
-    /// <param name="bill">With its subscription and lines loaded.</param>
+    /// <param name="bill">With its subscription, lines and receipt loaded.</param>
     /// <param name="payments">The bill's payments, oldest first.</param>
     public static CustomerBillView From(Bill bill, IEnumerable<Payment> payments) => new(bill.PublicId,
         bill.Subscription?.PublicId, bill.Reason, bill.Currency, bill.Total, bill.DueAt, bill.State, bill.PaidAt,
         bill.PeriodStart, bill.PeriodEnd,
         [.. bill.Lines.Select(line => new AppBillLine(line.Description, line.Quantity, line.Amount))],
-        [.. payments.Select(CustomerPaymentView.From)], bill.PayableByCustomer);
+        [.. payments.Select(CustomerPaymentView.From)], bill.PayableByCustomer, bill.Receipt?.PublicId,
+        bill.Receipt?.Number);
+}
+
+/// <summary>UC-36 step 2: a paid bill's receipt, as the customer reads it (FR-CA-05).</summary>
+public sealed record CustomerReceiptView(Guid Id, long Number, DateTimeOffset IssuedAt, ReceiptContent Content)
+{
+    public static CustomerReceiptView From(Receipt receipt) =>
+        new(receipt.PublicId, receipt.Number, receipt.IssuedAt, receipt.Read());
 }
 
 /// <summary>UC-39 step 3: the billing details a customer reads and corrects (FR-CA-06).</summary>

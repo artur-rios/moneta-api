@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ArturRios.Billing.Gateway;
 using ArturRios.Billing.Testing;
+using ArturRios.Moneta.Command.Handlers;
 using ArturRios.Moneta.Data.Configuration;
 using ArturRios.Moneta.Domain.Entities;
 using ArturRios.Moneta.Domain.Enums;
@@ -184,6 +185,49 @@ public class CustomerAreaRecordsTests(FunctionalFixture fixture) : FunctionalTes
         Assert.Empty((await DataAsync(await SendAsync(server, HttpMethod.Get, "subscriptions", session)))
             .EnumerateArray());
         Assert.Empty((await DataAsync(await SendAsync(server, HttpMethod.Get, "bills", session))).EnumerateArray());
+    }
+
+    [FunctionalFact]
+    public async Task GivenAPaidBillsReceipt_WhenTheCustomerReadsIt_ThenItIsShownAndOnlyToThem()
+    {
+        // Given (UC-36 steps 1 and 2)
+        var server = Server();
+        var subscription = await SubscribeAsync(server);
+        Customer other;
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var bill = await context.Bills.Include(x => x.Seller).Include(x => x.Customer).Include(x => x.Lines)
+                .SingleAsync(x => x.Subscription!.Id == subscription.Id, Token);
+            var receipts = scope.ServiceProvider.GetRequiredService<Receipts>();
+            Assert.True(await receipts.IssueAsync(bill, Token));
+            Assert.DoesNotContain(bill.Id, (await receipts.DueAsync(10_000, Token)).Select(x => x.Id));
+            other = Customer.Create(bill.Seller, $"bob.{Guid.NewGuid():N}@example.com", "Bob", "BR", null,
+                DateTimeOffset.UtcNow);
+            context.Customers.Add(other);
+            await context.SaveChangesAsync(Token);
+        }
+
+        var session = await SignInAsync(server, subscription.CustomerId);
+
+        // When
+        var bills = await DataAsync(await SendAsync(server, HttpMethod.Get, "bills", session));
+        var listed = Assert.Single(bills.EnumerateArray());
+        var id = listed.GetProperty("receiptId").GetGuid();
+        var response = await SendAsync(server, HttpMethod.Get, $"receipts/{id}", session);
+        var refused = await SendAsync(server, HttpMethod.Get, $"receipts/{id}",
+            await SignInAsync(server, other.Id));
+
+        // Then
+        Assert.Equal(1L, listed.GetProperty("receiptNumber").GetInt64());
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var receipt = await DataAsync(response);
+        var content = receipt.GetProperty("content");
+        Assert.Equal((1L, "Ada Lovelace", 1000L, "Checkout"), (receipt.GetProperty("number").GetInt64(),
+            content.GetProperty("customer").GetProperty("name").GetString(),
+            content.GetProperty("bill").GetProperty("total").GetInt64(),
+            content.GetProperty("bill").GetProperty("reason").GetString()));
+        Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
     }
 
     [FunctionalFact]

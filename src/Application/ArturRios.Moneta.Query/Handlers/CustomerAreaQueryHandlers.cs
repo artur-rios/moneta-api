@@ -55,6 +55,7 @@ public class ListCustomerBillsQueryHandler(
         var found = await bills.Query().AsNoTracking()
             .Include(x => x.Subscription)
             .Include(x => x.Lines)
+            .Include(x => x.Receipt)
             .Where(x => x.Customer.PublicId == query.CustomerId)
             .OrderByDescending(x => x.DueAt).ThenByDescending(x => x.Id)
             .ToListAsync(cancellationToken);
@@ -74,6 +75,25 @@ public class ListCustomerBillsQueryHandler(
                 Bills = [.. found.Select(bill => CustomerBillView.From(bill, paid[bill.PublicId]))]
             })
             .WithMessage(CustomerAreaMessages.BillsRetrieved);
+    }
+}
+
+/// <summary>UC-36 step 2: the session's customer reads one of their receipts (FR-CA-05).</summary>
+public class GetCustomerReceiptQueryHandler(IAsyncReadOnlyRepository<Receipt, long> receipts)
+    : IQueryHandlerAsync<GetCustomerReceiptQuery, CustomerReceiptQueryOutput>
+{
+    public async Task<DataOutput<CustomerReceiptQueryOutput?>> HandleAsync(GetCustomerReceiptQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<CustomerReceiptQueryOutput?>.New;
+        var receipt = await receipts.Query().AsNoTracking()
+            .FirstOrDefaultAsync(x => x.PublicId == query.ReceiptId && x.Bill.Customer.PublicId == query.CustomerId,
+                cancellationToken);
+
+        return receipt is null
+            ? output.WithError(CustomerAreaMessages.ReceiptNotFound)
+            : output.WithData(new CustomerReceiptQueryOutput { Receipt = CustomerReceiptView.From(receipt) })
+                .WithMessage(CustomerAreaMessages.ReceiptRetrieved);
     }
 }
 

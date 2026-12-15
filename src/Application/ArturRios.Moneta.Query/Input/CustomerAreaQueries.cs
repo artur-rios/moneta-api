@@ -32,6 +32,15 @@ public class ListCustomerChangePricesQuery : BaseQuery
     public Guid CustomerId { get; set; }
 }
 
+/// <summary><c>GET /api/customer-area/receipts/{id}</c> (UC-36 step 2, FR-CA-05).</summary>
+public class GetCustomerReceiptQuery : BaseQuery
+{
+    /// <summary>The customer of the request's session (FR-AU-12).</summary>
+    public Guid CustomerId { get; set; }
+
+    public Guid ReceiptId { get; set; }
+}
+
 /// <summary><c>GET /api/bills/{id}</c>: an overdue bill's page, which its pay link opens (UC-30 step 2).</summary>
 public class GetBillPageQuery : BaseQuery
 {

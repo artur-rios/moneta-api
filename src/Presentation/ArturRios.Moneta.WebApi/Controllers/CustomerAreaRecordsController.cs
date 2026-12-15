@@ -47,6 +47,18 @@ public class CustomerAreaRecordsController(QueryMediator queryMediator, CommandM
         .Select(output => output.Bills)
         .ToActionResult(statusMap: CustomerAreaMessageMap.StatusCodes);
 
+    /// <summary>One of the customer's receipts, as of payment (UC-36 step 2, FR-CA-05).</summary>
+    [HttpGet("receipts/{id:guid}")]
+    [ProducesResponseType<DataOutput<CustomerReceiptView>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<CustomerReceiptView>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<CustomerReceiptView>>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DataOutput<CustomerReceiptView?>>> Receipt(Guid id) =>
+        (await queryMediator.ExecuteQueryAsync<GetCustomerReceiptQuery, CustomerReceiptQueryOutput>(
+            new GetCustomerReceiptQuery { CustomerId = Caller.CustomerId!.Value, ReceiptId = id },
+            HttpContext.RequestAborted))
+        .Select(output => output.Receipt)
+        .ToActionResult(statusMap: CustomerAreaMessageMap.StatusCodes);
+
     /// <summary>
     ///     The prices one of the customer's subscriptions may move to, in its currency, the current one marked (UC-28
     ///     step 1). 404 for a subscription of another customer.

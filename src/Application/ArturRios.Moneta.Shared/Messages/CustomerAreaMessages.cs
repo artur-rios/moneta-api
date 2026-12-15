@@ -44,6 +44,12 @@ public static class CustomerAreaMessages
     /// <summary>UC-39 step 5 (FR-CA-08, FR-AU-11).</summary>
     public const string SignedOut = "You were signed out.";
 
+    /// <summary>UC-36 step 2 (FR-CA-05).</summary>
+    public const string ReceiptRetrieved = "Your receipt was retrieved.";
+
+    /// <summary>Not a receipt of the session's customer (FR-AU-12).</summary>
+    public const string ReceiptNotFound = "This receipt does not exist.";
+
     /// <summary>NFR-11: too many requests for one email; the same words as the per-address limit's.</summary>
     public const string TooManyRequests = "Too many requests; try again later.";
 }
@@ -69,6 +75,8 @@ public static class CustomerAreaMessageMap
         [CustomerAreaMessages.TaxNumberRequired] = 400,
         [CustomerAreaMessages.SignedOut] = 200,
         [CustomerAreaMessages.EmailInvalid] = 400,
-        [CustomerAreaMessages.TooManyRequests] = 429
+        [CustomerAreaMessages.TooManyRequests] = 429,
+        [CustomerAreaMessages.ReceiptRetrieved] = 200,
+        [CustomerAreaMessages.ReceiptNotFound] = 404
     };
 }
