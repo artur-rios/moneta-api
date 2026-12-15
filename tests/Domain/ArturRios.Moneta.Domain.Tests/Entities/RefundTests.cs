@@ -140,7 +140,11 @@ public class RefundTests
         var paid = Paid();
         var payment = new Payment
         {
-            Bill = paid.Bill, Method = kind, Amount = paid.Amount, IdempotencyKey = Guid.NewGuid(), CreatedAt = s_start
+            Bill = paid.Bill,
+            Method = kind,
+            Amount = paid.Amount,
+            IdempotencyKey = Guid.NewGuid(),
+            CreatedAt = s_start
         };
         payment.Succeed("pi_2", s_start);
 

@@ -98,12 +98,27 @@ public sealed record CustomerPaymentView(
     string? CardBrand,
     string? CardLast4,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? SettledAt)
+    DateTimeOffset? SettledAt,
+    IReadOnlyList<CustomerRefundView> Refunds)
 {
-    /// <param name="payment">With its saved method loaded.</param>
+    /// <param name="payment">With its saved method and refunds loaded.</param>
     public static CustomerPaymentView From(Payment payment) => new(payment.PublicId, payment.Method, payment.Amount,
         payment.State, payment.FailureKind, payment.PaymentMethod?.CardBrand, payment.PaymentMethod?.CardLast4,
-        payment.CreatedAt, payment.SettledAt);
+        payment.CreatedAt, payment.SettledAt,
+        [.. payment.Refunds.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(CustomerRefundView.From)]);
+}
+
+/// <summary>A refund of a payment in the customer area (FR-CA-05): Pending until its company settles it.</summary>
+public sealed record CustomerRefundView(
+    Guid Id,
+    long Amount,
+    RefundKind Kind,
+    RefundState State,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? SettledAt)
+{
+    public static CustomerRefundView From(Refund refund) => new(refund.PublicId, refund.Amount, refund.Kind,
+        refund.State, refund.CreatedAt, refund.SettledAt);
 }
 
 /// <summary>UC-39 step 2 (FR-CA-05): a bill in the customer area, with its lines and payments.</summary>

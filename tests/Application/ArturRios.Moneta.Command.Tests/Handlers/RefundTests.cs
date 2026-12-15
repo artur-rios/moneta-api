@@ -75,8 +75,13 @@ public class RefundTests
         var payment = kind == PaymentKind.Pix
             ? new Payment
             {
-                Bill = bill, PaymentAccount = _account, Method = PaymentKind.Pix, IdempotencyKey = Guid.NewGuid(),
-                Amount = bill.Total, Attempt = 1, CreatedAt = s_start
+                Bill = bill,
+                PaymentAccount = _account,
+                Method = PaymentKind.Pix,
+                IdempotencyKey = Guid.NewGuid(),
+                Amount = bill.Total,
+                Attempt = 1,
+                CreatedAt = s_start
             }
             : Payment.Start(bill, _account, Guid.NewGuid(), s_start);
         payment.Id = ++_nextId;

@@ -250,7 +250,8 @@ All notable changes to this project are documented here. The format follows
   succeeded one when the bank returns it; the app gets `refund.succeeded` or `refund.failed`, the customer an email
   when the money is returned, and a member's refund enters the change history. A refund whose answer was lost is asked
   again with the same idempotency key, every 5 minutes for 23 hours. The `settle-refunds` job also refunds in full a
-  payment confirmed after its checkout ended (FR-CK-30). The `AddRefunds` migration adds the `refund` table.
+  payment confirmed after its checkout ended (FR-CK-30). `GET /api/customer-area/bills` lists each payment's
+  `refunds`. The `AddRefunds` migration adds the `refund` table.
 
 ### Removed
 

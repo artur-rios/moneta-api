@@ -11405,6 +11405,15 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "refunds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CustomerRefundView"
+            }
           }
         },
         "additionalProperties": false
@@ -11481,6 +11490,37 @@
             "items": {
               "$ref": "#/components/schemas/CustomerPriceOption"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CustomerRefundView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RefundKind"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RefundState"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "settledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         },
         "additionalProperties": false
