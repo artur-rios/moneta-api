@@ -436,7 +436,10 @@ public class RemoveAppSubscriptionCouponCommandHandler(AppAccess access, Subscri
 ///     UC-28 by an Owner or Admin (AF-08): the price, the seats and the coupon in one request, every part checked before
 ///     anything is charged or changed.
 /// </summary>
-public class ChangeSellerSubscriptionCommandHandler(SellerAccess access, SubscriptionChanges changes)
+public class ChangeSellerSubscriptionCommandHandler(
+    SellerAccess access,
+    SubscriptionChanges changes,
+    SubscriptionHistory history)
     : ICommandHandlerAsync<ChangeSellerSubscriptionCommand, SubscriptionChangeCommandOutput>
 {
     public async Task<DataOutput<SubscriptionChangeCommandOutput?>> HandleAsync(
@@ -490,6 +493,13 @@ public class ChangeSellerSubscriptionCommandHandler(SellerAccess access, Subscri
             return output.WithError(error);
         }
 
+        return await history.RecordAsync(subscription, command.ActingIdentityId,
+            () => ApplyAsync(subscription, changesPlan, price, quantity, changesCoupon, coupon));
+    }
+
+    private async Task<DataOutput<SubscriptionChangeCommandOutput?>> ApplyAsync(Subscription subscription,
+        bool changesPlan, Price? price, int quantity, bool changesCoupon, Coupon? coupon)
+    {
         DataOutput<SubscriptionChangeCommandOutput?>? planned = null;
 
         if (changesPlan)

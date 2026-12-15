@@ -8561,6 +8561,124 @@
         ]
       }
     },
+    "/api/sellers/{sellerId}/history": {
+      "get": {
+        "tags": [
+          "SellerHistory"
+        ],
+        "summary": "The change history, newest first and at most 200 entries (`more` when older ones match too), filtered by\n`kind` of record (`PaymentAccount`, `Member`, `Product`, `Price`, `Coupon`,\n`Subscription`, `Refund`, `ManualPixPayment`, `Integration`, `Settings` or\n`SellerState`), by `member` (a Heimdall identity) and by days `from` and `to` (UTC, both\nincluded). 400 for an unknown kind or a period ending before it starts; 404 for a seller the person is not a\nmember of.",
+        "operationId": "SellerHistory_List",
+        "parameters": [
+          {
+            "name": "sellerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeHistoryDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeHistoryDataOutput"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeHistoryDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeHistoryDataOutput"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeHistoryDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeHistoryDataOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeHistoryDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeHistoryDataOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "UiToken": [ ]
+          }
+        ]
+      }
+    },
     "/api/sellers/{sellerId}/members": {
       "get": {
         "tags": [
@@ -11661,6 +11779,111 @@
         },
         "additionalProperties": false
       },
+      "ChangeHistory": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ChangeHistoryEntry"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeHistoryDataOutput": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "errors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "success": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChangeHistory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeHistoryEntry": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actorName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "actorEmail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recordKind": {
+            "$ref": "#/components/schemas/ChangeRecordKind"
+          },
+          "recordId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "before": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "after": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "ChangeMemberRoleCommand": {
         "type": "object",
         "properties": {
@@ -11687,6 +11910,22 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChangeRecordKind": {
+        "enum": [
+          "PaymentAccount",
+          "Member",
+          "Product",
+          "Price",
+          "Coupon",
+          "Subscription",
+          "Refund",
+          "ManualPixPayment",
+          "Integration",
+          "Settings",
+          "SellerState"
+        ],
+        "type": "string"
       },
       "ChangeSellerSubscriptionCommand": {
         "type": "object",
@@ -17979,6 +18218,9 @@
     },
     {
       "name": "SellerCustomers"
+    },
+    {
+      "name": "SellerHistory"
     },
     {
       "name": "SellerMembers"

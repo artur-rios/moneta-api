@@ -157,7 +157,8 @@ public class UncancelAppSubscriptionCommandHandler(
 public class CancelSellerSubscriptionCommandHandler(
     SellerAccess access,
     SubscriptionChanges changes,
-    SubscriptionCancellations cancellations)
+    SubscriptionCancellations cancellations,
+    SubscriptionHistory history)
     : ICommandHandlerAsync<CancelSellerSubscriptionCommand, SubscriptionChangeCommandOutput>
 {
     public async Task<DataOutput<SubscriptionChangeCommandOutput?>> HandleAsync(
@@ -168,7 +169,8 @@ public class CancelSellerSubscriptionCommandHandler(
 
         return subscription is null
             ? DataOutput<SubscriptionChangeCommandOutput?>.New.WithErrors(errors)
-            : await cancellations.CancelAsync(subscription, command.Timing, cancellationToken);
+            : await history.RecordAsync(subscription, command.ActingIdentityId,
+                () => cancellations.CancelAsync(subscription, command.Timing, cancellationToken));
     }
 }
 
@@ -176,7 +178,8 @@ public class CancelSellerSubscriptionCommandHandler(
 public class UncancelSellerSubscriptionCommandHandler(
     SellerAccess access,
     SubscriptionChanges changes,
-    SubscriptionCancellations cancellations)
+    SubscriptionCancellations cancellations,
+    SubscriptionHistory history)
     : ICommandHandlerAsync<UncancelSellerSubscriptionCommand, SubscriptionChangeCommandOutput>
 {
     public async Task<DataOutput<SubscriptionChangeCommandOutput?>> HandleAsync(
@@ -187,7 +190,8 @@ public class UncancelSellerSubscriptionCommandHandler(
 
         return subscription is null
             ? DataOutput<SubscriptionChangeCommandOutput?>.New.WithErrors(errors)
-            : await cancellations.UndoAsync(subscription);
+            : await history.RecordAsync(subscription, command.ActingIdentityId,
+                () => cancellations.UndoAsync(subscription));
     }
 }
 

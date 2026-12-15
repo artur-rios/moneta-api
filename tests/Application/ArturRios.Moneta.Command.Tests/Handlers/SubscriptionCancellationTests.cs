@@ -60,6 +60,8 @@ public class SubscriptionCancellationTests
         _gateways, _events, _outbox, new TestLinks(), new TestTransactions(), _clock, Changes()), _subscriptions,
         _events, new TestTransactions(), _clock);
 
+    private SubscriptionHistory History() => new(_subscriptions, _clock);
+
     private async Task<Subscription> SubscribeAsync(Customer? customer = null)
     {
         var checkout = Checkout.Open(_app, new CheckoutTerms(_price, 1, null, null, "ada@example.com", null,
@@ -116,7 +118,7 @@ public class SubscriptionCancellationTests
             .GetAwaiter().GetResult();
 
         return new CancelSellerSubscriptionCommandHandler(new SellerAccess(_members, _formerMembers), Changes(),
-            Cancellations()).HandleAsync(new CancelSellerSubscriptionCommand
+            Cancellations(), History()).HandleAsync(new CancelSellerSubscriptionCommand
             {
                 SellerId = _seller.PublicId,
                 SubscriptionId = subscription.PublicId,
@@ -331,6 +333,40 @@ public class SubscriptionCancellationTests
     }
 
     [UnitFact]
+    public async Task GivenAnAdmin_WhenTheyCancelAtPeriodEndAndUndoIt_ThenTheChangeHistoryRecordsBoth()
+    {
+        // UC-44 step 1 (FR-RP-04).
+        var subscription = await SubscribeAsync();
+
+        await MemberCancelsAsync(subscription, MemberRole.Admin, CancelTiming.AtPeriodEnd);
+        await new UncancelSellerSubscriptionCommandHandler(new SellerAccess(_members, _formerMembers), Changes(),
+            Cancellations(), History()).HandleAsync(new UncancelSellerSubscriptionCommand
+            {
+                SellerId = _seller.PublicId,
+                SubscriptionId = subscription.PublicId,
+                ActingIdentityId = _person
+            }, Ct);
+
+        var entries = _seller.Changes.Where(x => x.RecordKind == ChangeRecordKind.Subscription).ToList();
+        Assert.Equal(2, entries.Count);
+        Assert.All(entries, x => Assert.Equal((_person, subscription.PublicId), (x.Actor, x.RecordId)));
+        Assert.Contains("\"cancelAtPeriodEnd\":true", entries[0].After);
+        Assert.Contains("\"cancelAtPeriodEnd\":false", entries[1].After);
+    }
+
+    [UnitFact]
+    public async Task GivenACanceledSubscription_WhenAnAdminCancelsAgain_ThenNothingIsRecorded()
+    {
+        var subscription = await SubscribeAsync();
+        await CustomerCancelsAsync(subscription, CancelTiming.Immediately);
+
+        var output = await MemberCancelsAsync(subscription, MemberRole.Admin, CancelTiming.Immediately);
+
+        Assert.False(output.Success);
+        Assert.DoesNotContain(_seller.Changes, x => x.RecordKind == ChangeRecordKind.Subscription);
+    }
+
+    [UnitFact]
     public async Task GivenAViewer_WhenTheyCancel_ThenTheirRoleForbidsIt()
     {
         var subscription = await SubscribeAsync();
@@ -350,7 +386,7 @@ public class SubscriptionCancellationTests
             .GetAwaiter().GetResult();
 
         var output = await new UncancelSellerSubscriptionCommandHandler(new SellerAccess(_members, _formerMembers),
-            Changes(), Cancellations()).HandleAsync(new UncancelSellerSubscriptionCommand
+            Changes(), Cancellations(), History()).HandleAsync(new UncancelSellerSubscriptionCommand
             {
                 SellerId = _seller.PublicId,
                 SubscriptionId = subscription.PublicId,

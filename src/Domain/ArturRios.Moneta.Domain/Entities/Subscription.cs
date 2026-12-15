@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ArturRios.Data.Relational.Core.Entities;
 using ArturRios.Moneta.Domain.Enums;
 
@@ -6,6 +7,8 @@ namespace ArturRios.Moneta.Domain.Entities;
 /// <summary>A customer's subscription to a plan's price (System Requirements Document §4.10).</summary>
 public class Subscription : Entity<long>
 {
+    private static readonly JsonSerializerOptions s_history = new(JsonSerializerDefaults.Web);
+
     public Guid PublicId { get; init; } = Guid.NewGuid();
 
     public long SellerId { get; init; }
@@ -161,6 +164,45 @@ public class Subscription : Entity<long>
         }
 
         return false;
+    }
+
+    /// <summary>Its terms, for the seller's change history (FR-RP-04).</summary>
+    public string HistoryJson() => JsonSerializer.Serialize(new
+    {
+        state = State.ToString(),
+        price = Price.PublicId,
+        quantity = Quantity,
+        scheduledPrice = ScheduledPrice?.PublicId,
+        scheduledQuantity = ScheduledQuantity,
+        coupon = Coupon?.Code,
+        cancelAtPeriodEnd = CancelAtPeriodEnd
+    }, s_history);
+
+    /// <summary>
+    ///     A member's change in the seller's change history (FR-RP-04): its terms <paramref name="before" /> and now, and
+    ///     the bill the change charged, if any (UC-28 AF-05: a change waiting for that payment applies once it is paid).
+    /// </summary>
+    public void Record(Guid actor, string before, Guid? bill, DateTimeOffset now)
+    {
+        var after = HistoryJson();
+
+        if (bill is not null)
+        {
+            var terms = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(after)!;
+            terms["bill"] = JsonSerializer.SerializeToElement(bill);
+            after = JsonSerializer.Serialize(terms, s_history);
+        }
+
+        Seller.Changes.Add(new ChangeEntry
+        {
+            Seller = Seller,
+            Actor = actor,
+            RecordKind = ChangeRecordKind.Subscription,
+            RecordId = PublicId,
+            Before = before,
+            After = after,
+            At = now
+        });
     }
 
     /// <summary>FR-SB-26: set or clear the cancellation at the end of the period.</summary>

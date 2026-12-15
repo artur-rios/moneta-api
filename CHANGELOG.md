@@ -278,6 +278,12 @@ All notable changes to this project are documented here. The format follows
   currency, `by=Day` or `Month`; by default the last 30 days), `.../reports/failures` (the payments that failed in the
   period, and the subscriptions PastDue or Suspended now) and `.../reports/due` (the open bills due and the renewals of
   the subscriptions not canceling, per currency; by default today and the next 29 days).
+- The seller's change history (UC-44, moneta-docs#45): `GET /api/sellers/{sellerId}/history`, for every member, newest
+  first and at most 200 entries (`more` when older ones match), filtered by `kind` of record, `member` (a Heimdall
+  identity) and days `from` and `to` (UTC); an unknown kind or a period ending before it starts is 400. Each entry
+  names who made the change (with their name and email while they are a member), the record, and its values before and
+  after. Members' subscription changes are now recorded too: cancellations, undone cancellations, and changes of price,
+  seats or coupon, with the bill a change charged.
 
 ### Removed
 
