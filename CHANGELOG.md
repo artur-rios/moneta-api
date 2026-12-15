@@ -242,6 +242,15 @@ All notable changes to this project are documented here. The format follows
   expiry and issuing country. A card the company no longer holds is marked unusable, moving its subscriptions as
   UC-32 AF-01 does; when the company cannot be reached, the notification is answered 503 for the company to send it
   again. Built on `ArturRios.Billing.Gateway` 0.2.0's `GetSavedMethodAsync`.
+- Refunding a payment (UC-34, moneta-docs#38): `POST /api/sellers/{sellerId}/payments/{id}/refunds`, for Owners and
+  Admins, refunds `amount`, or whatever remains, through the account that took the payment: 201 once refunded, 202
+  while the company confirms it. 400 for an amount of zero or less or past what remains, 409 while another refund of
+  the payment is unsettled, 422 past a Pix payment's 90 days or when the company refuses it, 503 when the company
+  could not be reached and nothing was refunded. The company's refund events settle a Pending refund, and fail a
+  succeeded one when the bank returns it; the app gets `refund.succeeded` or `refund.failed`, the customer an email
+  when the money is returned, and a member's refund enters the change history. A refund whose answer was lost is asked
+  again with the same idempotency key, every 5 minutes for 23 hours. The `settle-refunds` job also refunds in full a
+  payment confirmed after its checkout ended (FR-CK-30). The `AddRefunds` migration adds the `refund` table.
 
 ### Removed
 

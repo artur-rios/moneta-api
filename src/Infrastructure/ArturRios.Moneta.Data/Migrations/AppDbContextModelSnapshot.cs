@@ -1707,6 +1707,93 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.ToTable("product", (string)null);
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Refund", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("AskedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("asked_at");
+
+                    b.Property<string>("CompanyReference")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("company_reference");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<long>("PaymentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("payment_id");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("requested_by");
+
+                    b.Property<DateTimeOffset?>("SettledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("settled_at");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.HasKey("Id")
+                        .HasName("pk_refund");
+
+                    b.HasIndex("CompanyReference")
+                        .HasDatabaseName("ix_refund_company_reference")
+                        .HasFilter("company_reference IS NOT NULL");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_refund_idempotency_key");
+
+                    b.HasIndex("PaymentId")
+                        .HasDatabaseName("ix_refund_payment_id");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_refund_public_id");
+
+                    b.HasIndex(new[] { "PaymentId" }, "ix_refund_payment_id_pending")
+                        .IsUnique()
+                        .HasDatabaseName("ix_refund_payment_id_pending")
+                        .HasFilter("state = 'Pending'");
+
+                    b.ToTable("refund", (string)null);
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Seller", b =>
                 {
                     b.Property<long>("Id")
@@ -2609,6 +2696,18 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.Navigation("Seller");
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Refund", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Payment", "Payment")
+                        .WithMany("Refunds")
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_refund_payment_payment_id");
+
+                    b.Navigation("Payment");
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.SellerInvitation", b =>
                 {
                     b.HasOne("ArturRios.Moneta.Domain.Entities.OutgoingEmail", "OutgoingEmail")
@@ -2763,6 +2862,11 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.Navigation("ApiKeys");
 
                     b.Navigation("Endpoint");
+                });
+
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Payment", b =>
+                {
+                    b.Navigation("Refunds");
                 });
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Seller", b =>

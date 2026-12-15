@@ -197,6 +197,12 @@ public static class CommandRegistration
         services.AddScoped<MethodSetups>();
         // UC-32.
         services.AddScoped<MethodRemovals>();
+
+        // UC-34: refunds, by a member, by Moneta for late payments (FR-CK-30), and settled by the companies' events.
+        services.AddScoped<Refunds>();
+        services.AddScoped<ICommandHandlerAsync<RefundPaymentCommand, RefundCommandOutput>,
+            RefundPaymentCommandHandler>();
+        services.AddScoped<IScheduledJob, SettleRefundsJob>();
         services.AddScoped<MethodUpdates>();
         services.AddScoped<ICommandHandlerAsync<RemovePaymentMethodCommand, RemovedMethodCommandOutput>,
             RemovePaymentMethodCommandHandler>();
