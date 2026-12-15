@@ -36,7 +36,12 @@ public class RetentionTests(FunctionalFixture fixture) : SubscriptionShopTest(fi
         var refunded = await SendAsync(server, HttpMethod.Post,
             $"/api/sellers/{shop.Seller.PublicId}/payments/{payment.PublicId}/refunds", token, new { amount = 100 });
         Assert.Equal(HttpStatusCode.Created, refunded.StatusCode);
-        await RunJobAsync(server, "issue-receipts");
+        // The receipts job issues the oldest paid bills' first, 50 a run: other tests' bills may come before this one.
+        for (var run = 0; run < 40 && !await QueryDatabaseAsync(server, context =>
+                 context.Receipts.AnyAsync(x => x.BillId == payment.BillId, Token)); run++)
+        {
+            await RunJobAsync(server, "issue-receipts");
+        }
 
         await QueryDatabaseAsync(server, async context =>
         {
