@@ -10,7 +10,7 @@ public static class ChangeHistoryMessages
     public const string KindUnknown = "The kind of record is unknown.";
 
     /// <summary>AF-02.</summary>
-    public const string PeriodInvalid = "The period must end on or after the day it starts.";
+    public const string PeriodInvalid = ReportMessages.PeriodInvalid;
 
     public static readonly IReadOnlyDictionary<string, int> StatusCodes = new Dictionary<string, int>(
         SellerAccessMessages.StatusCodes)
