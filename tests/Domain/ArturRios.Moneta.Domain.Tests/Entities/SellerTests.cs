@@ -261,4 +261,20 @@ public class SellerTests
         Assert.Equal("11222333000181", stored);
         Assert.Null(seller.TaxNumber);
     }
+
+    [UnitTheory]
+    [InlineData(5, "2027-03-01T12:00:00Z", "2022-01-01T00:00:00Z")]
+    [InlineData(5, "2027-01-01T00:00:00Z", "2022-01-01T00:00:00Z")]
+    [InlineData(5, "2026-12-31T23:59:59Z", "2021-01-01T00:00:00Z")]
+    [InlineData(10, "2027-03-01T12:00:00Z", "2017-01-01T00:00:00Z")]
+    public void GivenARetentionPeriod_WhenItsCutoffIsTaken_ThenRecordsOfTheYearsBeforeItArePastIt(int years,
+        string now, string cutoff)
+    {
+        // UC-42 step 1 (FR-CU-09): counted from the end of the year a record was made. With 5 years, what was made in
+        // 2021 is kept through 2026 and deleted from 1 January 2027.
+        var seller = Seller.Create("Shop", "BR", DateTimeOffset.Parse(now));
+        seller.RetentionYears = years;
+
+        Assert.Equal(DateTimeOffset.Parse(cutoff), seller.RetentionCutoff(DateTimeOffset.Parse(now)));
+    }
 }

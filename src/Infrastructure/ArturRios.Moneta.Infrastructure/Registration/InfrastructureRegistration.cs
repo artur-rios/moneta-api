@@ -11,6 +11,7 @@ using ArturRios.Moneta.Infrastructure.Hermes;
 using ArturRios.Moneta.Infrastructure.Http;
 using ArturRios.Moneta.Infrastructure.Payments;
 using ArturRios.Moneta.Infrastructure.RateLimiting;
+using ArturRios.Moneta.Infrastructure.Retention;
 using ArturRios.Moneta.Infrastructure.Scheduling;
 using ArturRios.Moneta.Infrastructure.Secrets;
 using ArturRios.Moneta.Infrastructure.Sellers;
@@ -121,6 +122,10 @@ public static class InfrastructureRegistration
         // UC-19 (FR-CK-02).
         services.AddScoped<IIdempotencyStore, IdempotencyStore>();
         services.AddScoped<IScheduledJob, PurgeIdempotencyRecordsJob>();
+
+        // UC-42 (FR-CU-09, FR-CU-10).
+        services.AddSingleton<RetentionSweeps>();
+        services.AddScoped<IScheduledJob, DeleteExpiredRecordsJob>();
 
         // UC-20.
         services.AddScoped<ITransactions, Transactions>();

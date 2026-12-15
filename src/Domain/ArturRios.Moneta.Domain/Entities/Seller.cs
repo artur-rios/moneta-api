@@ -34,6 +34,13 @@ public class Seller : Entity<long>
     /// <summary>How long fiscal records are kept, at least 5 years (FR-ST-06).</summary>
     public int RetentionYears { get; set; } = 5;
 
+    /// <summary>
+    ///     UC-42 (FR-CU-09): records made before this instant are past retention. The period counts from the end of the
+    ///     year a record was made, in UTC: with 5 years, what was made in 2021 is deleted from 1 January 2027.
+    /// </summary>
+    public DateTimeOffset RetentionCutoff(DateTimeOffset now) =>
+        new(now.UtcDateTime.Year - RetentionYears, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
     /// <summary>Whether customers may type coupon codes (FR-ST-07).</summary>
     public bool CustomerCouponCodes { get; set; }
 

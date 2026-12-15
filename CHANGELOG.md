@@ -268,6 +268,11 @@ All notable changes to this project are documented here. The format follows
   the companies (retried by the removal job while a company cannot be reached), erases their name, email, tax number
   and reference along with the copies their checkouts hold, and sends the app `customer.deleted`. Their bills,
   payments, refunds and receipts are kept. 409 when already deleted or while a payment of theirs is being confirmed.
+- Deleting records past their retention (UC-42, moneta-docs#43): the `delete-expired-records` job, once a UTC day,
+  deletes each seller's bills (with their lines, payments, refunds, receipt and checkout) once every one of them was
+  made before 1 January of the year the seller's retention period reaches back to, the change history entries from
+  before it, and the customers created before it who have no bill, subscription or saved method left. Open bills are
+  kept. A transaction-scoped advisory lock per seller keeps two scheduler instances from sweeping the same seller.
 
 ### Removed
 
