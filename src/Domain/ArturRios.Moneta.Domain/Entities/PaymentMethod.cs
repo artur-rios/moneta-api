@@ -25,14 +25,14 @@ public class PaymentMethod : Entity<long>
 
     public string CompanyCustomerToken { get; init; } = string.Empty;
 
-    public string? CardIssuerCountry { get; init; }
+    public string? CardIssuerCountry { get; private set; }
 
-    public string? CardBrand { get; init; }
+    public string? CardBrand { get; private set; }
 
-    public string? CardLast4 { get; init; }
+    public string? CardLast4 { get; private set; }
 
     /// <summary><c>YYYY-MM</c>.</summary>
-    public string? CardExpiry { get; init; }
+    public string? CardExpiry { get; private set; }
 
     public long? AuthorizedAmount { get; init; }
 
@@ -83,6 +83,18 @@ public class PaymentMethod : Entity<long>
     /// <summary>UC-32 AF-02: the company could not be reached; it is tried again later.</summary>
     public void RemovalTried(DateTimeOffset now) => RemovalTriedAt = now;
 
+    /// <summary>
+    ///     FR-PM-11: its company updated the card, such as with a new expiry or number; its details become the
+    ///     company's.
+    /// </summary>
+    public void UpdateCard(string brand, string last4, int expiryMonth, int expiryYear, string? issuerCountry)
+    {
+        CardBrand = brand;
+        CardLast4 = last4;
+        CardExpiry = Expiry(expiryMonth, expiryYear);
+        CardIssuerCountry = issuerCountry;
+    }
+
     /// <summary>UC-32 step 2: the company removed it, or no longer held it.</summary>
     public void RemovedAtCompany() => RemovalDue = false;
 
@@ -96,8 +108,10 @@ public class PaymentMethod : Entity<long>
             CompanyCustomerToken = customerToken,
             CardBrand = brand,
             CardLast4 = last4,
-            CardExpiry = $"{expiryYear:D4}-{expiryMonth:D2}",
+            CardExpiry = Expiry(expiryMonth, expiryYear),
             CardIssuerCountry = issuerCountry,
             CreatedAt = now
         };
+
+    private static string Expiry(int month, int year) => $"{year:D4}-{month:D2}";
 }

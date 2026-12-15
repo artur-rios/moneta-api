@@ -28,8 +28,8 @@
     first release.
   -->
   <ItemGroup>
-    <PackageVersion Include="ArturRios.Billing.Gateway" Version="0.1.0" />
-    <PackageVersion Include="ArturRios.Billing.Stripe.Gateway" Version="0.1.0" />
+    <PackageVersion Include="ArturRios.Billing.Gateway" Version="0.2.0" />
+    <PackageVersion Include="ArturRios.Billing.Stripe.Gateway" Version="0.2.0" />
   </ItemGroup>
   <!--
     EF Core. Relational, Abstractions and Analyzers are listed although no project references them directly: they
@@ -71,7 +71,7 @@
     and this floor keeps a version with GHSA-q939-rpr3-3284 out.
   -->
   <ItemGroup>
-    <PackageVersion Include="ArturRios.Billing.Testing" Version="0.2.0" />
+    <PackageVersion Include="ArturRios.Billing.Testing" Version="0.3.0" />
     <PackageVersion Include="ArturRios.Util.Test" Version="6.1.3" />
     <PackageVersion Include="Bogus" Version="35.6.5" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />

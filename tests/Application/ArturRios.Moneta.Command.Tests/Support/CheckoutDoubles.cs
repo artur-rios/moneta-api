@@ -92,4 +92,8 @@ public static class TestSetups
     public static MethodRemovals NoRemovals(IPaymentGateways gateways, TimeProvider clock) => new(
         new AsyncFakeRepository<PaymentMethod, long>(), new AsyncFakeRepository<Subscription, long>(), gateways,
         new TestTransactions(), clock);
+
+    /// <summary>UC-31 AF-11's card updates, with no saved method to apply a notification to.</summary>
+    public static MethodUpdates NoUpdates(IPaymentGateways gateways, TimeProvider clock) => new(
+        new AsyncFakeRepository<PaymentMethod, long>(), gateways, NoRemovals(gateways, clock));
 }

@@ -237,6 +237,11 @@ All notable changes to this project are documented here. The format follows
   method, its next bill emailed with its pay link; one charging it second loses its backup. Removed cards leave the
   customer's list and can no longer be chosen. The `AddMethodRemovals` migration adds `removed_at`, `removal_due` and
   `removal_tried_at` to `payment_method`.
+- A company's report that a saved card was updated (UC-31 AF-11, FR-PM-11), such as Stripe's card updater giving it a
+  new expiry or number, is applied: Moneta reads the card at its company and stores its new brand, last four digits,
+  expiry and issuing country. A card the company no longer holds is marked unusable, moving its subscriptions as
+  UC-32 AF-01 does; when the company cannot be reached, the notification is answered 503 for the company to send it
+  again. Built on `ArturRios.Billing.Gateway` 0.2.0's `GetSavedMethodAsync`.
 
 ### Removed
 

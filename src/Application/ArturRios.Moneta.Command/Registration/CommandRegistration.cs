@@ -197,6 +197,7 @@ public static class CommandRegistration
         services.AddScoped<MethodSetups>();
         // UC-32.
         services.AddScoped<MethodRemovals>();
+        services.AddScoped<MethodUpdates>();
         services.AddScoped<ICommandHandlerAsync<RemovePaymentMethodCommand, RemovedMethodCommandOutput>,
             RemovePaymentMethodCommandHandler>();
         services.AddScoped<ICommandHandlerAsync<StartMethodSetupCommand, MethodSetupCommandOutput>,
