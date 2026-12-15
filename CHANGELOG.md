@@ -263,6 +263,11 @@ All notable changes to this project are documented here. The format follows
   (`GET /api/sellers/{sellerId}/customers?search=`) and open one, with their bills, payments and refunds
   (`GET .../customers/{id}`); an Owner or Admin downloads everything kept about them as one JSON file
   (`GET .../customers/{id}/export`, 403 for a Viewer). Another seller's customer is answered 404 everywhere.
+- Deleting a customer's personal data (UC-41, moneta-docs#42): `POST /api/sellers/{sellerId}/customers/{id}/erase`,
+  for an Owner or Admin on the customer's request, cancels their subscriptions at once, removes their saved methods at
+  the companies (retried by the removal job while a company cannot be reached), erases their name, email, tax number
+  and reference along with the copies their checkouts hold, and sends the app `customer.deleted`. Their bills,
+  payments, refunds and receipts are kept. 409 when already deleted or while a payment of theirs is being confirmed.
 
 ### Removed
 

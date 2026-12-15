@@ -31,5 +31,8 @@ public enum SellerPermission
     RefundPayments,
 
     /// <summary>UC-40 step 4: export a customer's data, on their request: Owners and Admins (AF-04).</summary>
-    ExportCustomers
+    ExportCustomers,
+
+    /// <summary>UC-41: delete a customer's personal data, on their request: Owners and Admins (AF-01).</summary>
+    EraseCustomers
 }

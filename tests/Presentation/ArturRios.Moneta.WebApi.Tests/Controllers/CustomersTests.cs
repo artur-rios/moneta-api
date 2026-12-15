@@ -129,4 +129,52 @@ public class CustomersTests(FunctionalFixture fixture) : SubscriptionShopTest(fi
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
+
+    [FunctionalFact]
+    public async Task GivenAnOwner_WhenTheyEraseASubscribedCustomer_ThenTheirDataIsGoneAndTheirRecordsKept()
+    {
+        // UC-41 against PostgreSQL
+        var server = Server();
+        var shop = await SubscribeAsync(server);
+        var customer = await CustomerAsync(server, shop);
+        var token = await MemberAsync(server, shop.Seller, MemberRole.Owner);
+        var path = $"/api/sellers/{shop.Seller.PublicId}/customers/{customer.PublicId}/erase";
+
+        var erased = await SendAsync(server, HttpMethod.Post, path, token);
+        var again = await SendAsync(server, HttpMethod.Post, path, token);
+        var recreated = await SendAsync(server, HttpMethod.Post, "/api/v1/customers", shop.Key,
+            new { email = customer.Email, name = "Ada", billingCountry = "BR" }, "recreate-1");
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.Conflict, HttpStatusCode.Created),
+            (erased.StatusCode, again.StatusCode, recreated.StatusCode));
+        var stored = await CustomerAsync(server, shop);
+        Assert.Equal(((string?)null, (string?)null, (string?)null), (stored.Email, stored.Name, stored.Reference));
+        Assert.NotNull(stored.DeletedAt);
+        var (subscription, methods, bills, events) = await QueryDatabaseAsync(server, async context => (
+            await context.Subscriptions.AsNoTracking().SingleAsync(x => x.CustomerId == stored.Id, Token),
+            await context.PaymentMethods.AsNoTracking().Where(x => x.CustomerId == stored.Id).ToListAsync(Token),
+            await context.Bills.AsNoTracking().CountAsync(x => x.CustomerId == stored.Id, Token),
+            await context.Events.AsNoTracking().Where(x => x.SellerId == shop.Seller.Id).Select(x => x.Type)
+                .ToListAsync(Token)));
+        Assert.Equal(SubscriptionState.Canceled, subscription.State);
+        Assert.All(methods, x => Assert.Equal(SavedMethodState.Removed, x.State));
+        Assert.Equal(1, bills);
+        Assert.Contains(EventTypes.CustomerDeleted, events);
+    }
+
+    [FunctionalFact]
+    public async Task GivenAViewer_WhenTheyEraseACustomer_ThenItIsForbidden()
+    {
+        // UC-41 AF-01
+        var server = Server();
+        var shop = await SubscribeAsync(server);
+        var customer = await CustomerAsync(server, shop);
+        var token = await MemberAsync(server, shop.Seller, MemberRole.Viewer);
+
+        var response = await SendAsync(server, HttpMethod.Post,
+            $"/api/sellers/{shop.Seller.PublicId}/customers/{customer.PublicId}/erase", token);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.NotNull((await CustomerAsync(server, shop)).Email);
+    }
 }
