@@ -100,4 +100,19 @@ public class CheckoutTests
         Assert.Empty(checkout.MetadataEntries);
         Assert.Equal("{}", checkout.Metadata);
     }
+
+    [UnitFact]
+    public void GivenACheckoutWithTheCustomersDetails_WhenTheirPersonalDataIsErased_ThenItsCopiesAreErasedToo()
+    {
+        // UC-41 step 3 (FR-CU-06)
+        var checkout = Checkout.Open(Integration.Create(_seller, "App", Guid.NewGuid(), s_now),
+            Terms(PerSeatPrice(), email: "ada@example.com"), s_now);
+        checkout.SetCustomerDetails("ada@example.com", "Ada", "BR", "529.982.247-25");
+
+        checkout.EraseCustomer();
+
+        Assert.Equal(((string?)null, (string?)null, (string?)null, (string?)null),
+            (checkout.Email, checkout.CustomerName, checkout.TaxNumber, checkout.Reference));
+        Assert.Equal("BR", checkout.BillingCountry);
+    }
 }

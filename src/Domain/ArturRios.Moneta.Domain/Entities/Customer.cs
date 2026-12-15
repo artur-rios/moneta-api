@@ -64,6 +64,25 @@ public class Customer : Entity<long>
         TaxNumber = string.IsNullOrWhiteSpace(taxNumber) ? null : TaxNumbers.Normalize(taxNumber, BillingCountry);
     }
 
+    /// <summary>
+    ///     UC-41 step 3 (FR-CU-06): their name, email, tax number and reference are erased; the billing country and dates
+    ///     stay with the fiscal records they belong to (FR-CU-07). Once only (AF-02).
+    /// </summary>
+    public void Erase(DateTimeOffset now)
+    {
+        if (DeletedAt is not null)
+        {
+            throw new InvalidOperationException("The customer's personal data was already deleted.");
+        }
+
+        Email = null;
+        NormalizedEmail = null;
+        Name = null;
+        TaxNumber = null;
+        Reference = null;
+        DeletedAt = now;
+    }
+
     public static Customer Create(Seller seller, string email, string name, string billingCountry, string? reference,
         DateTimeOffset now, string? taxNumber = null) => new()
         {

@@ -1,5 +1,8 @@
 using System.Text.Json;
+using ArturRios.Mediator.Command;
 using ArturRios.Mediator.Query;
+using ArturRios.Moneta.Command.Input;
+using ArturRios.Moneta.Command.Output;
 using ArturRios.Moneta.Query.Input;
 using ArturRios.Moneta.Query.Output;
 using ArturRios.Moneta.Shared.Customers;
@@ -16,10 +19,16 @@ using Microsoft.Extensions.Options;
 
 namespace ArturRios.Moneta.WebApi.Controllers;
 
-/// <summary>UC-40: members search and view the seller's customers; an Owner or Admin exports one's data.</summary>
+/// <summary>
+///     UC-40: members search and view the seller's customers; an Owner or Admin exports one's data, and deletes one's
+///     personal data (UC-41).
+/// </summary>
 [Route("api/sellers/{sellerId:guid}/customers")]
 [RoleRequirement((int)CallerKind.Member, (int)CallerKind.PlatformAdmin)]
-public class SellerCustomersController(QueryMediator queryMediator, IOptions<JsonOptions> json) : Controller
+public class SellerCustomersController(
+    CommandMediator commandMediator,
+    QueryMediator queryMediator,
+    IOptions<JsonOptions> json) : Controller
 {
     private Guid Caller => HttpContext.GetUser<MonetaCaller>()!.Id;
 
@@ -81,4 +90,24 @@ public class SellerCustomersController(QueryMediator queryMediator, IOptions<Jso
 
         return refused.Convert();
     }
+
+    /// <summary>
+    ///     Deletes the customer's personal data, on their request (UC-41): their subscriptions canceled at once, their
+    ///     saved methods removed at the companies, and their name, email, tax number and reference erased; their bills,
+    ///     payments, refunds and receipts are kept until their retention ends. The app gets <c>customer.deleted</c>. 403
+    ///     for a Viewer (AF-01) or a suspended seller; 404 for another seller's customer (AF-04); 409 when already deleted
+    ///     (AF-02) or while a payment of theirs is being confirmed; 503 when it could not be saved.
+    /// </summary>
+    [HttpPost("{id:guid}/erase")]
+    [ProducesResponseType<DataOutput<SellerCustomerView>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<SellerCustomerView>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<SellerCustomerView>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<SellerCustomerView>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<SellerCustomerView>>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<DataOutput<SellerCustomerView>>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<DataOutput<SellerCustomerView?>>> Erase(Guid sellerId, Guid id) =>
+        (await commandMediator.ExecuteCommandAsync<EraseSellerCustomerCommand, ErasedCustomerCommandOutput>(
+            new EraseSellerCustomerCommand { SellerId = sellerId, ActingIdentityId = Caller, CustomerId = id }))
+        .Select(output => output.Customer)
+        .ToActionResult(statusMap: SellerCustomerMessages.StatusCodes);
 }

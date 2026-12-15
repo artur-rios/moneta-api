@@ -169,6 +169,10 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<CreateAppCustomerCommand, AppCustomerCommandOutput>,
             CreateAppCustomerCommandHandler>();
 
+        // UC-41.
+        services.AddScoped<ICommandHandlerAsync<EraseSellerCustomerCommand, ErasedCustomerCommandOutput>,
+            EraseSellerCustomerCommandHandler>();
+
         // UC-37.
         services.AddScoped<IValidator<CreateSessionLinkCommand>, CreateSessionLinkCommandValidator>();
         services.AddScoped<ICommandHandlerAsync<CreateSessionLinkCommand, SessionLinkCommandOutput>,

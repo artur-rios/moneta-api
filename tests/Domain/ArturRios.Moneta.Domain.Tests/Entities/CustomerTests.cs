@@ -44,4 +44,30 @@ public class CustomerTests
 
         Assert.Equal(("Ada", "US", (string?)null), (customer.Name, customer.BillingCountry, customer.TaxNumber));
     }
+
+    [UnitFact]
+    public void GivenACustomer_WhenTheirPersonalDataIsErased_ThenOnlyTheirCountryAndDatesRemain()
+    {
+        // UC-41 step 3 (FR-CU-06)
+        var customer = Customer.Create(Seller.Create("Shop", "BR", s_now), "ada@example.com", "Ada", "BR", "user-42",
+            s_now, "52998224725");
+
+        customer.Erase(s_now.AddDays(1));
+
+        Assert.Equal(((string?)null, (string?)null, (string?)null, (string?)null, (string?)null),
+            (customer.Email, customer.NormalizedEmail, customer.Name, customer.TaxNumber, customer.Reference));
+        Assert.Equal(("BR", s_now, (DateTimeOffset?)s_now.AddDays(1)),
+            (customer.BillingCountry, customer.CreatedAt, customer.DeletedAt));
+    }
+
+    [UnitFact]
+    public void GivenAnErasedCustomer_WhenErasedAgain_ThenItIsRefused()
+    {
+        // UC-41 AF-02
+        var customer = Customer.Create(Seller.Create("Shop", "BR", s_now), "ada@example.com", "Ada", "BR", null, s_now);
+        customer.Erase(s_now);
+
+        Assert.Throws<InvalidOperationException>(() => customer.Erase(s_now.AddDays(1)));
+        Assert.Equal(s_now, customer.DeletedAt);
+    }
 }

@@ -62,7 +62,7 @@ public class Checkout : VersionedEntity<long>
     public string? Email { get; private set; }
 
     /// <summary>The app's reference for the customer (FR-CU-02).</summary>
-    public string? Reference { get; init; }
+    public string? Reference { get; private set; }
 
     /// <summary>The app's metadata as a JSON object, stored unread (FR-CK-34).</summary>
     public string Metadata { get; init; } = "{}";
@@ -144,6 +144,18 @@ public class Checkout : VersionedEntity<long>
     ///     another currency no longer applies and is dropped (FR-CP-04).
     /// </summary>
     /// <returns><see langword="false" />, changing nothing, when the price has no amount in that currency (AF-03).</returns>
+    /// <summary>
+    ///     UC-41 step 3 (FR-CU-06): the copies of the customer's email, name, tax number and the app's reference for them
+    ///     are erased with the customer's.
+    /// </summary>
+    public void EraseCustomer()
+    {
+        Email = null;
+        CustomerName = null;
+        TaxNumber = null;
+        Reference = null;
+    }
+
     public bool SetCustomerDetails(string email, string name, string country, string? taxNumber)
     {
         var currency = CurrencyFor(country);

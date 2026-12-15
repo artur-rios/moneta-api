@@ -68,12 +68,29 @@ public static class SellerCustomerMessages
     /// <summary>AF-03 (FR-AU-07).</summary>
     public const string NotFound = "No customer of this seller has that identifier.";
 
+    /// <summary>UC-41 steps 2 to 5 (FR-CU-06).</summary>
+    public const string Erased = "The customer's personal data was deleted.";
+
+    /// <summary>UC-41 AF-02.</summary>
+    public const string AlreadyErased = "The customer's personal data was already deleted.";
+
+    /// <summary>UC-41 step 2: a subscription cannot end while a payment of its open bill is being confirmed (FR-GW-16).</summary>
+    public const string PaymentSettling =
+        "A payment of this customer is still being confirmed. Try again once it settles.";
+
+    /// <summary>UC-41: the erasure could not be saved; nothing of it was.</summary>
+    public const string EraseFailed = "The customer's personal data could not be deleted right now. Try again later.";
+
     public static readonly IReadOnlyDictionary<string, int> StatusCodes = new Dictionary<string, int>(
         SellerAccessMessages.StatusCodes)
     {
         [Found] = 200,
         [Retrieved] = 200,
         [Exported] = 200,
-        [NotFound] = 404
+        [Erased] = 200,
+        [NotFound] = 404,
+        [AlreadyErased] = 409,
+        [PaymentSettling] = 409,
+        [EraseFailed] = 503
     };
 }

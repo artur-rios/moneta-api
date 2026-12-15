@@ -65,6 +65,7 @@ public class SellerAccess(
         SellerPermission.ManageSubscriptions => role is MemberRole.Owner or MemberRole.Admin,
         SellerPermission.RefundPayments => role is MemberRole.Owner or MemberRole.Admin,
         SellerPermission.ExportCustomers => role is MemberRole.Owner or MemberRole.Admin,
+        SellerPermission.EraseCustomers => role is MemberRole.Owner or MemberRole.Admin,
         _ => false
     };
 }
