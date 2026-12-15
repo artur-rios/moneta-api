@@ -143,7 +143,8 @@ public class SubscriptionChangeTests
         command.SubscriptionId = subscription.PublicId;
         command.ActingIdentityId = _person;
 
-        return new ChangeSellerSubscriptionCommandHandler(new SellerAccess(_members, _formerMembers), Changes())
+        return new ChangeSellerSubscriptionCommandHandler(new SellerAccess(_members, _formerMembers), Changes(),
+                new SubscriptionHistory(_subscriptions, _clock))
             .HandleAsync(command, Ct);
     }
 
@@ -571,6 +572,11 @@ public class SubscriptionChangeTests
         Assert.Equal(3, subscription.Quantity);
         Assert.Same(coupon, subscription.Coupon);
         Assert.Equal(500, Assert.Single(_bills.Query()).Total);
+        // UC-44 step 1 (FR-RP-04): one entry for the request, naming the bill it charged.
+        var entry = Assert.Single(_seller.Changes, x => x.RecordKind == ChangeRecordKind.Subscription);
+        Assert.Contains("\"quantity\":2", entry.Before);
+        Assert.Contains("\"quantity\":3", entry.After);
+        Assert.Contains($"\"bill\":\"{output.Data!.Bill!.Id}\"", entry.After);
     }
 
     [UnitFact]
@@ -585,6 +591,7 @@ public class SubscriptionChangeTests
         Assert.Equal(CheckoutMessages.CouponUnknown, Assert.Single(output.Errors));
         Assert.Equal(2, subscription.Quantity);
         Assert.Empty(Gateway.Calls);
+        Assert.DoesNotContain(_seller.Changes, x => x.RecordKind == ChangeRecordKind.Subscription);
     }
 
     [UnitFact]

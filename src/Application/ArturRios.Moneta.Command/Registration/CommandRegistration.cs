@@ -231,6 +231,7 @@ public static class CommandRegistration
 
         // UC-29.
         services.AddScoped<SubscriptionCancellations>();
+        services.AddScoped<SubscriptionHistory>();
         services.AddScoped<ICommandHandlerAsync<CancelCustomerSubscriptionCommand, SubscriptionChangeCommandOutput>,
             CancelCustomerSubscriptionCommandHandler>();
         services.AddScoped<ICommandHandlerAsync<UncancelCustomerSubscriptionCommand, SubscriptionChangeCommandOutput>,

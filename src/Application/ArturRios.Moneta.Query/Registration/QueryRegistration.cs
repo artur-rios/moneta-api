@@ -89,6 +89,9 @@ public static class QueryRegistration
             FindAppCustomersQueryHandler>();
         services.AddScoped<IQueryHandlerAsync<GetAppCustomerQuery, AppCustomerQueryOutput>,
             GetAppCustomerQueryHandler>();
+
+        // UC-44.
+        services.AddScoped<IQueryHandlerAsync<ChangeHistoryQuery, ChangeHistoryQueryOutput>, ChangeHistoryQueryHandler>();
         services.AddScoped<IQueryHandlerAsync<GetCustomerDetailsQuery, CustomerDetailsQueryOutput>,
             GetCustomerDetailsQueryHandler>();
         services.AddScoped<IQueryHandlerAsync<ListCustomerMethodsQuery, CustomerMethodsQueryOutput>,
