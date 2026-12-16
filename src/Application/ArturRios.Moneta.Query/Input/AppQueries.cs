@@ -9,6 +9,15 @@ public class ListAppProductsQuery : BaseQuery
     public Guid IntegrationId { get; set; }
 }
 
+/// <summary><c>GET /api/v1/subscriptions/{id}</c> (§5.9, FR-EV-13).</summary>
+public class GetAppSubscriptionQuery : BaseQuery
+{
+    /// <summary>The integration of the request's API key.</summary>
+    public Guid IntegrationId { get; set; }
+
+    public Guid SubscriptionId { get; set; }
+}
+
 /// <summary><c>GET /api/checkouts/{id}</c>: the checkout page (UC-20 step 1, FR-CK-06).</summary>
 public class GetCheckoutPageQuery : BaseQuery
 {

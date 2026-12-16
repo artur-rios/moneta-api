@@ -55,6 +55,42 @@ public class ListAppProductsQueryHandler(
 }
 
 /// <summary>
+///     The App API's subscription read (§5.9): the app reads a subscription of its seller, with whether it gives access
+///     (FR-EV-13); another seller's is answered as if it did not exist (FR-AU-07).
+/// </summary>
+public class GetAppSubscriptionQueryHandler(
+    AppAccess access,
+    IAsyncReadOnlyRepository<Subscription, long> subscriptions)
+    : IQueryHandlerAsync<GetAppSubscriptionQuery, AppSubscriptionQueryOutput>
+{
+    public async Task<DataOutput<AppSubscriptionQueryOutput?>> HandleAsync(GetAppSubscriptionQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<AppSubscriptionQueryOutput?>.New;
+        var allowed = await access.CheckAsync(query.IntegrationId, cancellationToken);
+
+        if (!allowed.Allowed)
+        {
+            return output.WithErrors(allowed.Errors);
+        }
+
+        var sellerId = allowed.Integration!.Seller.PublicId;
+        var subscription = await subscriptions.Query().AsNoTracking()
+            .Include(x => x.Customer)
+            .Include(x => x.Price)
+            .Include(x => x.ScheduledPrice)
+            .Include(x => x.Coupon)
+            .FirstOrDefaultAsync(x => x.PublicId == query.SubscriptionId && x.Customer.Seller.PublicId == sellerId,
+                cancellationToken);
+
+        return subscription is null
+            ? output.WithError(AppSubscriptionMessages.NotFound)
+            : output.WithData(new AppSubscriptionQueryOutput { Subscription = AppSubscriptionView.From(subscription) })
+                .WithMessage(AppSubscriptionMessages.Retrieved);
+    }
+}
+
+/// <summary>
 ///     UC-20 step 1 (FR-CK-06, FR-AU-13): anyone holding a checkout's address reads its page; an Open or Failed checkout
 ///     past its expiry reads as Expired (AF-02).
 /// </summary>

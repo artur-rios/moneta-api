@@ -297,6 +297,8 @@ All notable changes to this project are documented here. The format follows
   paid outside a company, is 409 with a message to ask the seller; so is one disputed, already refunded, or whose
   subscription has a payment being confirmed. Each payment of `GET /api/customer-area/bills` says how it may be
   refunded in `refundOption` (`Automatic` or `AskSeller`, or none).
+- `GET /api/v1/subscriptions/{id}`, listed in the App API's endpoints (§5.9) but not served: an app reads a
+  subscription of its seller, with whether it gives access (FR-EV-13); 404 for another seller's.
 
 ### Removed
 

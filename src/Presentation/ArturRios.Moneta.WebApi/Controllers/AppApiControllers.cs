@@ -171,14 +171,30 @@ public class AppCustomersController(CommandMediator commandMediator, QueryMediat
 }
 
 /// <summary>
-///     UC-28: the app changes a subscription of its seller: its price or seats, and its coupon (FR-CP-07). Every request
-///     takes an <c>Idempotency-Key</c>; a repeat within 24 hours returns the first answer (AF-06).
+///     UC-28: the app reads a subscription of its seller (§5.9) and changes it: its price or seats, and its coupon
+///     (FR-CP-07). Every changing request takes an <c>Idempotency-Key</c>; a repeat within 24 hours returns the first
+///     answer (AF-06).
 /// </summary>
 [Route("api/v1/subscriptions")]
 [RoleRequirement((int)CallerKind.App)]
-public class AppSubscriptionsController(CommandMediator commandMediator) : Controller
+public class AppSubscriptionsController(CommandMediator commandMediator, QueryMediator queryMediator) : Controller
 {
     private Guid IntegrationId => HttpContext.GetUser<MonetaCaller>()!.Id;
+
+    /// <summary>
+    ///     A subscription of the key's seller, with whether it gives access (FR-EV-13); 404 for any other.
+    /// </summary>
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<AppSubscriptionView>>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DataOutput<AppSubscriptionView?>>> Get(Guid id) =>
+        (await queryMediator.ExecuteQueryAsync<GetAppSubscriptionQuery, AppSubscriptionQueryOutput>(
+            new GetAppSubscriptionQuery { IntegrationId = IntegrationId, SubscriptionId = id },
+            HttpContext.RequestAborted))
+        .Select(output => output.Subscription)
+        .ToActionResult(statusMap: AppSubscriptionMessages.StatusCodes);
 
     /// <summary>
     ///     Moves a subscription to another price or number of seats: an increase is charged on its default card and
