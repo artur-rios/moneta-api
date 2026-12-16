@@ -48,16 +48,19 @@ internal static class CustomerRecords
             .Include(x => x.Bill)
             .Include(x => x.PaymentMethod)
             .Include(x => x.Refunds)
+            .Include(x => x.Dispute)
             .Where(x => x.Bill.Customer.PublicId == customerId)
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
             .ToListAsync(cancellationToken);
 
     /// <summary>Each bill as the customer area shows it, with its payments.</summary>
-    public static IReadOnlyList<CustomerBillView> BillViews(IEnumerable<Bill> bills, IEnumerable<Payment> payments)
+    /// <param name="now">For the customer area: how each payment may be refunded (UC-33).</param>
+    public static IReadOnlyList<CustomerBillView> BillViews(IEnumerable<Bill> bills, IEnumerable<Payment> payments,
+        DateTimeOffset? now = null)
     {
         var paid = payments.ToLookup(x => x.Bill.PublicId);
 
-        return [.. bills.Select(bill => CustomerBillView.From(bill, paid[bill.PublicId]))];
+        return [.. bills.Select(bill => CustomerBillView.From(bill, paid[bill.PublicId], now))];
     }
 }
 

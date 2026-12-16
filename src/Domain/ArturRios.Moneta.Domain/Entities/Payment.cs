@@ -65,6 +65,27 @@ public class Payment : Entity<long>
         ? Amount - Refunds.Where(x => x.State != RefundState.Failed).Sum(x => x.Amount)
         : 0;
 
+    /// <summary>How long after a payment the customer may have it refunded automatically (FR-RF-01, BR-40).</summary>
+    public static readonly TimeSpan CustomerRefundWindow = TimeSpan.FromDays(7);
+
+    /// <summary>
+    ///     UC-33: a payment that succeeded and has neither a refund nor a dispute is refunded on the customer's request
+    ///     within 7 days of its payment, when a company took it; otherwise the customer asks the seller. Null when there
+    ///     is nothing to refund, or a refund or a dispute of it exists (AF-02, AF-03).
+    /// </summary>
+    public CustomerRefundOption? CustomerRefund(DateTimeOffset now)
+    {
+        if (State != PaymentState.Succeeded || SettledAt is not { } settled || Dispute is not null ||
+            Refunds.Any(x => x.State != RefundState.Failed))
+        {
+            return null;
+        }
+
+        return (PaymentAccountId is null && PaymentAccount is null) || now - settled >= CustomerRefundWindow
+            ? CustomerRefundOption.AskSeller
+            : CustomerRefundOption.Automatic;
+    }
+
     /// <summary>How long after a Pix payment its company still refunds it (FR-RF-06).</summary>
     public static readonly TimeSpan PixRefundLimit = TimeSpan.FromDays(90);
 

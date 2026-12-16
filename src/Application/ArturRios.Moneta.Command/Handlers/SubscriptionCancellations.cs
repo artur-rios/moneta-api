@@ -37,7 +37,7 @@ public sealed class SubscriptionCancellations(
         }
 
         // Step 3, AF-03 (FR-SB-16, FR-SB-28): its open bills voided, the app and the customer told by the renewals'
-        // own ending. Refunds within 7 days come with UC-33.
+        // own ending. A refund within 7 days is the customer's to ask for (UC-33), which cancels it at once too.
         if (timing == CancelTiming.Immediately || subscription.State == SubscriptionState.Suspended)
         {
             return await renewals.CancelNowAsync(subscription, cancellationToken)

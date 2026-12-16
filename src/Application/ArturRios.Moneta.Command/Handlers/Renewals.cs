@@ -502,7 +502,7 @@ public sealed class Renewals(
 
     /// <summary>
     ///     The subscription becomes Canceled and its open bills are voided; the app gets <c>subscription.canceled</c>
-    ///     and the customer an email (FR-EM-08). UC-29 step 3 cancels at once through here too.
+    ///     and the customer an email (FR-EM-08). UC-29 step 3 and UC-33 step 4 cancel at once through here too.
     /// </summary>
     /// <returns>
     ///     <see langword="false" /> when a payment of an open bill is still being settled, and the subscription waits

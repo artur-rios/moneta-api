@@ -99,13 +99,18 @@ public sealed record CustomerPaymentView(
     string? CardLast4,
     DateTimeOffset CreatedAt,
     DateTimeOffset? SettledAt,
-    IReadOnlyList<CustomerRefundView> Refunds)
+    IReadOnlyList<CustomerRefundView> Refunds,
+    CustomerRefundOption? RefundOption)
 {
-    /// <param name="payment">With its saved method and refunds loaded.</param>
-    public static CustomerPaymentView From(Payment payment) => new(payment.PublicId, payment.Method, payment.Amount,
-        payment.State, payment.FailureKind, payment.PaymentMethod?.CardBrand, payment.PaymentMethod?.CardLast4,
-        payment.CreatedAt, payment.SettledAt,
-        [.. payment.Refunds.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(CustomerRefundView.From)]);
+    /// <param name="payment">With its saved method, refunds and dispute loaded.</param>
+    /// <param name="now">
+    ///     For the customer area: how the customer may get the payment back (UC-33 step 1, AF-01); null leaves it out.
+    /// </param>
+    public static CustomerPaymentView From(Payment payment, DateTimeOffset? now = null) => new(payment.PublicId,
+        payment.Method, payment.Amount, payment.State, payment.FailureKind, payment.PaymentMethod?.CardBrand,
+        payment.PaymentMethod?.CardLast4, payment.CreatedAt, payment.SettledAt,
+        [.. payment.Refunds.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(CustomerRefundView.From)],
+        now is { } at ? payment.CustomerRefund(at) : null);
 }
 
 /// <summary>A refund of a payment in the customer area (FR-CA-05): Pending until its company settles it.</summary>
@@ -141,12 +146,13 @@ public sealed record CustomerBillView(
 {
     /// <param name="bill">With its subscription, lines and receipt loaded.</param>
     /// <param name="payments">The bill's payments, oldest first.</param>
-    public static CustomerBillView From(Bill bill, IEnumerable<Payment> payments) => new(bill.PublicId,
-        bill.Subscription?.PublicId, bill.Reason, bill.Currency, bill.Total, bill.DueAt, bill.State, bill.PaidAt,
-        bill.PeriodStart, bill.PeriodEnd,
-        [.. bill.Lines.Select(line => new AppBillLine(line.Description, line.Quantity, line.Amount))],
-        [.. payments.Select(CustomerPaymentView.From)], bill.PayableByCustomer, bill.Receipt?.PublicId,
-        bill.Receipt?.Number);
+    /// <param name="now">For the customer area: how each payment may be refunded (UC-33).</param>
+    public static CustomerBillView From(Bill bill, IEnumerable<Payment> payments, DateTimeOffset? now = null) =>
+        new(bill.PublicId, bill.Subscription?.PublicId, bill.Reason, bill.Currency, bill.Total, bill.DueAt, bill.State,
+            bill.PaidAt, bill.PeriodStart, bill.PeriodEnd,
+            [.. bill.Lines.Select(line => new AppBillLine(line.Description, line.Quantity, line.Amount))],
+            [.. payments.Select(payment => CustomerPaymentView.From(payment, now))], bill.PayableByCustomer,
+            bill.Receipt?.PublicId, bill.Receipt?.Number);
 }
 
 /// <summary>UC-36 step 2: a paid bill's receipt, as the customer reads it (FR-CA-05).</summary>

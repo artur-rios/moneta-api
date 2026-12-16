@@ -47,6 +47,15 @@ public sealed class Refunds(
             cancellationToken);
 
     /// <summary>
+    ///     UC-33: a payment of the customer's, not erased (AF-06, FR-AU-12), with its dispute and the subscription it
+    ///     paid for.
+    /// </summary>
+    public Task<Payment?> CustomerPaymentAsync(Guid customerId, Guid paymentId, CancellationToken cancellationToken) =>
+        Loaded().Include(x => x.Dispute).Include(x => x.Bill).ThenInclude(x => x.Subscription)
+            .FirstOrDefaultAsync(x => x.PublicId == paymentId && x.Bill.Customer.PublicId == customerId &&
+                                      x.Bill.Customer.DeletedAt == null, cancellationToken);
+
+    /// <summary>
     ///     Steps 2 to 4: <paramref name="amount" />, or whatever remains, refunded. <paramref name="actor" /> is the member
     ///     asking, recorded in the change history (FR-RP-04); none for Moneta's own refunds.
     /// </summary>

@@ -213,6 +213,10 @@ public static class CommandRegistration
             RefundPaymentCommandHandler>();
         services.AddScoped<IScheduledJob, SettleRefundsJob>();
 
+        // UC-33: a customer's refund within 7 days.
+        services.AddScoped<ICommandHandlerAsync<RequestCustomerRefundCommand, RefundCommandOutput>,
+            RequestCustomerRefundCommandHandler>();
+
         // UC-35: disputes, recorded and closed by the companies' events.
         services.AddScoped<Disputes>();
 

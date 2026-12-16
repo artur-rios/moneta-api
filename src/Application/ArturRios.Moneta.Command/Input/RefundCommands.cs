@@ -18,3 +18,13 @@ public class RefundPaymentCommand : BaseCommand
     /// <summary>What to refund, in the payment's currency's minor units; left out, whatever remains.</summary>
     public long? Amount { get; set; }
 }
+
+/// <summary><c>POST /api/customer-area/payments/{id}/refund</c> (UC-33): no body.</summary>
+public class RequestCustomerRefundCommand : BaseCommand
+{
+    [JsonIgnore]
+    public Guid CustomerId { get; set; }
+
+    [JsonIgnore]
+    public Guid PaymentId { get; set; }
+}

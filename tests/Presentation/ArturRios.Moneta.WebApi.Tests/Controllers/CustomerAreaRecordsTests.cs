@@ -127,6 +127,33 @@ public class CustomerAreaRecordsTests(FunctionalFixture fixture) : FunctionalTes
         (await response.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("data");
 
     [FunctionalFact]
+    public async Task GivenAPaymentOfToday_WhenTheCustomerAsksForItsRefund_ThenItIsRefundedAndTheSubscriptionCanceled()
+    {
+        // Given
+        var server = Server();
+        var subscription = await SubscribeAsync(server);
+        var session = await SignInAsync(server, subscription.CustomerId);
+        var payment = (await DataAsync(await SendAsync(server, HttpMethod.Get, "bills", session)))[0]
+            .GetProperty("payments")[0];
+
+        // When (UC-33 steps 1 to 4)
+        var refunded = await SendAsync(server, HttpMethod.Post,
+            $"payments/{payment.GetProperty("id").GetString()}/refund", session);
+        var again = await SendAsync(server, HttpMethod.Post,
+            $"payments/{payment.GetProperty("id").GetString()}/refund", session);
+
+        // Then
+        Assert.Equal("Automatic", payment.GetProperty("refundOption").GetString());
+        Assert.Equal((HttpStatusCode.Created, HttpStatusCode.Conflict), (refunded.StatusCode, again.StatusCode));
+        var refund = (await DataAsync(refunded)).GetProperty("refund");
+        Assert.Equal(("Automatic", "Succeeded"), (refund.GetProperty("kind").GetString(),
+            refund.GetProperty("state").GetString()));
+        var stored = await QueryDatabaseAsync(server, context => context.Subscriptions.AsNoTracking()
+            .SingleAsync(x => x.Id == subscription.Id, Token));
+        Assert.Equal(SubscriptionState.Canceled, stored.State);
+    }
+
+    [FunctionalFact]
     public async Task GivenACustomerSession_WhenItReadsTheArea_ThenItsSubscriptionBillsAndDetailsAreShown()
     {
         // Given
