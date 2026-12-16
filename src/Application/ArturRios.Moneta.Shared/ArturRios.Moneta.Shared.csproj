@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="ArturRios.Billing.Gateway" />
+    <PackageReference Include="ArturRios.Util" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Domain\ArturRios.Moneta.Domain\ArturRios.Moneta.Domain.csproj" />
+  </ItemGroup>
+
+</Project>
