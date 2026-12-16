@@ -10,6 +10,12 @@ public class AppProductsQueryOutput : QueryOutput
     public IReadOnlyList<AppProductView> Products { get; init; } = [];
 }
 
+/// <summary>One subscription of the seller; the controller answers with it as <c>data</c>.</summary>
+public class AppSubscriptionQueryOutput : QueryOutput
+{
+    public AppSubscriptionView Subscription { get; init; } = null!;
+}
+
 /// <summary>What the checkout page shows.</summary>
 public class CheckoutPageQueryOutput : QueryOutput
 {

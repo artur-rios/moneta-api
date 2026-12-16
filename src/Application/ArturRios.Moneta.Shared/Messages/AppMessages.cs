@@ -24,3 +24,22 @@ public static class IdempotencyMessages
     /// <summary>UC-19 AF-10.</summary>
     public const string Mismatch = "This idempotency key was already used for a different request.";
 }
+
+/// <summary>
+///     <c>GET /api/v1/subscriptions/{id}</c> (§5.9): an app reads its seller's subscription, with whether it gives
+///     access (FR-EV-13).
+/// </summary>
+public static class AppSubscriptionMessages
+{
+    public const string Retrieved = "The subscription was retrieved.";
+
+    /// <summary>No subscription of the key's seller has that identifier (FR-AU-07).</summary>
+    public const string NotFound = SubscriptionChangeMessages.SubscriptionNotFound;
+
+    public static readonly IReadOnlyDictionary<string, int> StatusCodes = new Dictionary<string, int>(
+        AppMessages.StatusCodes)
+    {
+        [Retrieved] = 200,
+        [NotFound] = 404
+    };
+}

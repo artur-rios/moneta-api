@@ -286,4 +286,49 @@ public class CustomerQueryHandlerTests
         Assert.Equal([AppCustomerMessages.NotFound], output.Errors);
         Assert.Equal(404, AppCustomerMessages.StatusCodes[AppCustomerMessages.NotFound]);
     }
+
+    [UnitFact]
+    public async Task GivenTheSellersSubscription_WhenTheAppReadsIt_ThenItGetsItWithWhetherItGivesAccess()
+    {
+        // The App API's subscription read (§5.9, FR-EV-13)
+        var ada = await CustomerAsync("ada@example.com", "Ada Lovelace");
+        var (subscription, _, _) = await SubscribeAsync(ada);
+
+        var output = await new GetAppSubscriptionQueryHandler(new AppAccess(_integrations), _subscriptions)
+            .HandleAsync(new GetAppSubscriptionQuery
+            {
+                IntegrationId = _integration.PublicId,
+                SubscriptionId = subscription.PublicId
+            }, Token);
+
+        Assert.Equal([AppSubscriptionMessages.Retrieved], output.Messages);
+        var view = output.Data!.Subscription;
+        Assert.Equal((subscription.PublicId, ada.PublicId, subscription.State, true),
+            (view.Id, view.CustomerId, view.State, view.GivesAccess));
+        Assert.Equal(200, AppSubscriptionMessages.StatusCodes[AppSubscriptionMessages.Retrieved]);
+    }
+
+    [UnitFact]
+    public async Task GivenAnotherSellersOrNoSubscription_WhenTheAppReadsIt_ThenItIsNotFound()
+    {
+        // FR-AU-07: another seller's subscription is answered as if it did not exist
+        var bob = await CustomerAsync("bob@example.com", "Bob", seller: _other);
+        var (theirs, _, _) = await SubscribeAsync(bob);
+        var handler = new GetAppSubscriptionQueryHandler(new AppAccess(_integrations), _subscriptions);
+
+        var other = await handler.HandleAsync(new GetAppSubscriptionQuery
+        {
+            IntegrationId = _integration.PublicId,
+            SubscriptionId = theirs.PublicId
+        }, Token);
+        var none = await handler.HandleAsync(new GetAppSubscriptionQuery
+        {
+            IntegrationId = _integration.PublicId,
+            SubscriptionId = Guid.NewGuid()
+        }, Token);
+
+        Assert.Equal([AppSubscriptionMessages.NotFound], other.Errors);
+        Assert.Equal([AppSubscriptionMessages.NotFound], none.Errors);
+        Assert.Equal(404, AppSubscriptionMessages.StatusCodes[AppSubscriptionMessages.NotFound]);
+    }
 }
