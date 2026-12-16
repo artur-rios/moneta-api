@@ -5,6 +5,7 @@ using ArturRios.Moneta.Query.Input;
 using ArturRios.Moneta.Shared.Messages;
 using ArturRios.Util.Test.Attributes;
 using ArturRios.Util.Test.Mock;
+using Microsoft.Extensions.Time.Testing;
 
 namespace ArturRios.Moneta.Query.Tests.Handlers;
 
@@ -123,7 +124,7 @@ public class CustomerAreaQueryHandlerTests
 
         var subscriptions = await new ListCustomerSubscriptionsQueryHandler(_subscriptions)
             .HandleAsync(new ListCustomerSubscriptionsQuery { CustomerId = _ada.PublicId }, Token);
-        var bills = await new ListCustomerBillsQueryHandler(_bills, _payments)
+        var bills = await new ListCustomerBillsQueryHandler(_bills, _payments, new FakeTimeProvider(s_now))
             .HandleAsync(new ListCustomerBillsQuery { CustomerId = _ada.PublicId }, Token);
 
         Assert.Equal(subscription.PublicId, Assert.Single(subscriptions.Data!.Subscriptions).Id);
@@ -138,7 +139,7 @@ public class CustomerAreaQueryHandlerTests
         var (_, second, _) = await SubscribeAsync(_ada, at: s_now.AddDays(-1));
 
         // When (step 2, FR-CA-05)
-        var output = await new ListCustomerBillsQueryHandler(_bills, _payments)
+        var output = await new ListCustomerBillsQueryHandler(_bills, _payments, new FakeTimeProvider(s_now))
             .HandleAsync(new ListCustomerBillsQuery { CustomerId = _ada.PublicId }, Token);
 
         // Then
@@ -154,6 +155,25 @@ public class CustomerAreaQueryHandlerTests
     }
 
     [UnitFact]
+    public async Task GivenPaymentsOfThisWeekAndOlder_WhenTheCustomerReadsTheirBills_ThenEachSaysHowItIsRefunded()
+    {
+        // Given (UC-33 step 1, AF-01)
+        var (_, old, _) = await SubscribeAsync(_ada, at: s_now.AddDays(-8));
+        var (_, recent, _) = await SubscribeAsync(_ada, at: s_now.AddDays(-1));
+
+        // When
+        var output = await new ListCustomerBillsQueryHandler(_bills, _payments, new FakeTimeProvider(s_now))
+            .HandleAsync(new ListCustomerBillsQuery { CustomerId = _ada.PublicId }, Token);
+
+        // Then
+        var bills = output.Data!.Bills;
+        Assert.Equal(CustomerRefundOption.Automatic,
+            Assert.Single(bills.Single(x => x.Id == recent.PublicId).Payments).RefundOption);
+        Assert.Equal(CustomerRefundOption.AskSeller,
+            Assert.Single(bills.Single(x => x.Id == old.PublicId).Payments).RefundOption);
+    }
+
+    [UnitFact]
     public async Task GivenARefundedPayment_WhenTheCustomerReadsTheirBills_ThenItsRefundsAreShownOldestFirst()
     {
         // Given (UC-34, FR-CA-05)
@@ -164,7 +184,7 @@ public class CustomerAreaQueryHandlerTests
         refunded.Succeed(s_now.AddMinutes(2));
 
         // When
-        var output = await new ListCustomerBillsQueryHandler(_bills, _payments)
+        var output = await new ListCustomerBillsQueryHandler(_bills, _payments, new FakeTimeProvider(s_now))
             .HandleAsync(new ListCustomerBillsQuery { CustomerId = _ada.PublicId }, Token);
 
         // Then
@@ -182,7 +202,7 @@ public class CustomerAreaQueryHandlerTests
         var receipt = Receipt.Issue(bill, payment, s_now);
 
         // When
-        var view = Assert.Single((await new ListCustomerBillsQueryHandler(_bills, _payments)
+        var view = Assert.Single((await new ListCustomerBillsQueryHandler(_bills, _payments, new FakeTimeProvider(s_now))
             .HandleAsync(new ListCustomerBillsQuery { CustomerId = _ada.PublicId }, Token)).Data!.Bills);
 
         // Then

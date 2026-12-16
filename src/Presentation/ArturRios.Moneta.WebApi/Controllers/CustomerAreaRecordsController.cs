@@ -60,6 +60,27 @@ public class CustomerAreaRecordsController(QueryMediator queryMediator, CommandM
         .ToActionResult(statusMap: CustomerAreaMessageMap.StatusCodes);
 
     /// <summary>
+    ///     Refunds one of the customer's payments in full, within 7 days of it (UC-33), through the payment company that
+    ///     took it, and cancels at once the subscription it paid for: 201 when the company refunded it, 202 while it
+    ///     confirms. 404 for a payment of another customer; 409 for a payment 7 days old or more or paid outside a
+    ///     company (ask the seller), disputed, already refunded, or whose subscription has a payment being confirmed;
+    ///     422 when the company refuses; 503 when it cannot be reached and nothing was refunded.
+    /// </summary>
+    [HttpPost("payments/{id:guid}/refund")]
+    [ProducesResponseType<DataOutput<RefundCommandOutput>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<DataOutput<RefundCommandOutput>>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<DataOutput<RefundCommandOutput>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<RefundCommandOutput>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<RefundCommandOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<RefundCommandOutput>>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<DataOutput<RefundCommandOutput>>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<DataOutput<RefundCommandOutput>>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<DataOutput<RefundCommandOutput?>>> Refund(Guid id) =>
+        (await commandMediator.ExecuteCommandAsync<RequestCustomerRefundCommand, RefundCommandOutput>(
+            new RequestCustomerRefundCommand { CustomerId = Caller.CustomerId!.Value, PaymentId = id }))
+        .ToActionResult(statusMap: CustomerRefundMessages.StatusCodes);
+
+    /// <summary>
     ///     The prices one of the customer's subscriptions may move to, in its currency, the current one marked (UC-28
     ///     step 1). 404 for a subscription of another customer.
     /// </summary>

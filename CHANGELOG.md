@@ -291,6 +291,12 @@ All notable changes to this project are documented here. The format follows
   /api/sellers/{sellerId}/disputes` lists them for every member, open ones first, at most 200, each with `companyUrl`,
   Stripe's dashboard page where it is answered. The retention job deletes a bill's disputes with it. References
   `ArturRios.Billing.Gateway` and `ArturRios.Billing.Stripe.Gateway` 0.3.0.
+- Refunds within 7 days (UC-33, moneta-docs#37): `POST /api/customer-area/payments/{id}/refund` refunds one of the
+  customer's payments in full, through the company that took it, within 7 days of it, and cancels at once the
+  subscription it paid for; 201 when the company refunded it, 202 while it confirms. A payment 7 days old or more, or
+  paid outside a company, is 409 with a message to ask the seller; so is one disputed, already refunded, or whose
+  subscription has a payment being confirmed. Each payment of `GET /api/customer-area/bills` says how it may be
+  refunded in `refundOption` (`Automatic` or `AskSeller`, or none).
 
 ### Removed
 

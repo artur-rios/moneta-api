@@ -46,7 +46,8 @@ public class ListCustomerSubscriptionsQueryHandler(IAsyncReadOnlyRepository<Subs
 /// </summary>
 public class ListCustomerBillsQueryHandler(
     IAsyncReadOnlyRepository<Bill, long> bills,
-    IAsyncReadOnlyRepository<Payment, long> payments)
+    IAsyncReadOnlyRepository<Payment, long> payments,
+    TimeProvider clock)
     : IQueryHandlerAsync<ListCustomerBillsQuery, CustomerBillsQueryOutput>
 {
     public async Task<DataOutput<CustomerBillsQueryOutput?>> HandleAsync(ListCustomerBillsQuery query,
@@ -56,7 +57,7 @@ public class ListCustomerBillsQueryHandler(
         var paid = await CustomerRecords.PaymentsAsync(payments, query.CustomerId, cancellationToken);
 
         return DataOutput<CustomerBillsQueryOutput?>.New
-            .WithData(new CustomerBillsQueryOutput { Bills = CustomerRecords.BillViews(found, paid) })
+            .WithData(new CustomerBillsQueryOutput { Bills = CustomerRecords.BillViews(found, paid, clock.GetUtcNow()) })
             .WithMessage(CustomerAreaMessages.BillsRetrieved);
     }
 }
