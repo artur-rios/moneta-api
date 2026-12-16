@@ -213,6 +213,9 @@ public static class CommandRegistration
             RefundPaymentCommandHandler>();
         services.AddScoped<IScheduledJob, SettleRefundsJob>();
 
+        // UC-35: disputes, recorded and closed by the companies' events.
+        services.AddScoped<Disputes>();
+
         // UC-36: a receipt for every paid bill.
         services.AddScoped<Receipts>();
         services.AddScoped<IScheduledJob, IssueReceiptsJob>();

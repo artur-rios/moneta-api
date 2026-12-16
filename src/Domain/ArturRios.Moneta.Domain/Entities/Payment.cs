@@ -54,6 +54,12 @@ public class Payment : Entity<long>
     /// <summary>Its refunds, failed ones included (§4.12).</summary>
     public List<Refund> Refunds { get; init; } = [];
 
+    /// <summary>Its dispute, when its company reported one (FR-RF-09).</summary>
+    public Dispute? Dispute { get; internal set; }
+
+    /// <summary>Whether a dispute of it awaits its outcome (FR-RF-02).</summary>
+    public bool HasOpenDispute => Dispute is { State: DisputeState.Open };
+
     /// <summary>What remains to refund: nothing unless it succeeded, and less every refund not failed (FR-RF-05).</summary>
     public long Refundable => State == PaymentState.Succeeded
         ? Amount - Refunds.Where(x => x.State != RefundState.Failed).Sum(x => x.Amount)

@@ -11,8 +11,9 @@ namespace ArturRios.Moneta.Infrastructure.Retention;
 ///     retention period (<see cref="ArturRios.Moneta.Domain.Entities.Seller.RetentionCutoff" />), then the customers left with nothing.
 ///     <list type="bullet">
 ///         <item>
-///             A bill goes with its lines, payments, refunds, receipt and the checkout that made it, once every one of
-///             them is past the cutoff: each record is kept for at least its own period. A bill still open is kept.
+///             A bill goes with its lines, payments, refunds, disputes, receipt and the checkout that made it, once
+///             every one of them is past the cutoff: each record is kept for at least its own period. A bill still open
+///             is kept.
 ///         </item>
 ///         <item>
 ///             A customer goes once created before the cutoff with no bill, no subscription (AF-02) and no saved method
@@ -85,13 +86,16 @@ public sealed class DeleteExpiredRecordsJob(
                             !context.Payments.Any(p => p.BillId == b.Id &&
                                                        (p.CreatedAt >= cutoff ||
                                                         context.Refunds.Any(r =>
-                                                            r.PaymentId == p.Id && r.CreatedAt >= cutoff))) &&
+                                                            r.PaymentId == p.Id && r.CreatedAt >= cutoff) ||
+                                                        context.Disputes.Any(d =>
+                                                            d.PaymentId == p.Id && d.OpenedAt >= cutoff))) &&
                             !context.Receipts.Any(r => r.BillId == b.Id && r.IssuedAt >= cutoff))
                 .OrderBy(b => b.Id).Select(b => b.Id).Take(BatchSize).ToListAsync(cancellationToken);
 
             await context.Checkouts.Where(x => x.BillId != null && batch.Contains(x.BillId.Value))
                 .ExecuteDeleteAsync(cancellationToken);
             await context.Refunds.Where(x => batch.Contains(x.Payment.BillId)).ExecuteDeleteAsync(cancellationToken);
+            await context.Disputes.Where(x => batch.Contains(x.Payment.BillId)).ExecuteDeleteAsync(cancellationToken);
             await context.Payments.Where(x => batch.Contains(x.BillId)).ExecuteDeleteAsync(cancellationToken);
             await context.Receipts.Where(x => batch.Contains(x.BillId)).ExecuteDeleteAsync(cancellationToken);
             // Their lines go by the foreign key's cascade.

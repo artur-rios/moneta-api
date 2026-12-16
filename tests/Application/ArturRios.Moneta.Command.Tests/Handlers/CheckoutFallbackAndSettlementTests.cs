@@ -123,7 +123,8 @@ public class CheckoutFallbackAndSettlementTests
     private Task<DataOutput<NotificationCommandOutput?>> Receive(PaymentAccount account,
         GatewayNotification notification, string? company = null) =>
         new ReceiveNotificationCommandHandler(_accounts, _notifications, _gateways, Payments(), Renewals(), TestSetups.None(_gateways, _clock), TestSetups.NoRemovals(_gateways, _clock),
-                TestSetups.NoUpdates(_gateways, _clock), TestSetups.NoRefunds(_gateways, _clock), _clock,
+                TestSetups.NoUpdates(_gateways, _clock), TestSetups.NoRefunds(_gateways, _clock),
+                TestSetups.NoDisputes(_clock), _clock,
                 NullLogger<ReceiveNotificationCommandHandler>.Instance)
             .HandleAsync(new ReceiveNotificationCommand
             {
