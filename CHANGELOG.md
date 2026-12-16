@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-16
+
 ### Added
 
 - The API's foundation (moneta-docs#1): the solution, its configuration with `--validate-configuration`,
