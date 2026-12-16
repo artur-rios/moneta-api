@@ -140,6 +140,46 @@ public class RetentionTests(FunctionalFixture fixture) : SubscriptionShopTest(fi
         Assert.Equal(5, await CountAsync(server, bill.Id));
     }
 
+    /// <summary>A dispute of the payment, opened at <paramref name="openedAt" />.</summary>
+    private static Task<int> DisputeAsync(WebApiHost<Program> server, Payment payment, DateTimeOffset openedAt) =>
+        QueryDatabaseAsync(server, async context =>
+        {
+            var tracked = await context.Payments.Include(x => x.PaymentAccount)
+                .SingleAsync(x => x.Id == payment.Id, Token);
+            context.Disputes.Add(Dispute.Open(tracked, "du_old", openedAt));
+
+            return await context.SaveChangesAsync(Token);
+        });
+
+    [FunctionalFact]
+    public async Task GivenAnOldBillWithAnOldDispute_WhenTheJobRuns_ThenTheDisputeIsDeletedWithIt()
+    {
+        // UC-35's disputes keep their payment's retention.
+        var server = Server();
+        var shop = await SubscribeAsync(server);
+        var (bill, payment) = await AgeFirstBillAsync(server, shop);
+        await DisputeAsync(server, payment, s_old);
+
+        await RunJobAsync(server);
+
+        Assert.Equal(0, await CountAsync(server, bill.Id));
+        Assert.False(await QueryDatabaseAsync(server, context =>
+            context.Disputes.AnyAsync(x => x.PaymentId == payment.Id, Token)));
+    }
+
+    [FunctionalFact]
+    public async Task GivenAnOldBillWithARecentDispute_WhenTheJobRuns_ThenTheBillWaitsForIt()
+    {
+        var server = Server();
+        var shop = await SubscribeAsync(server);
+        var (bill, payment) = await AgeFirstBillAsync(server, shop);
+        await DisputeAsync(server, payment, DateTimeOffset.UtcNow);
+
+        await RunJobAsync(server);
+
+        Assert.Equal(5, await CountAsync(server, bill.Id));
+    }
+
     [FunctionalFact]
     public async Task GivenOldCustomers_WhenTheJobRuns_ThenOnlyThoseLeftWithNothingAreDeleted()
     {

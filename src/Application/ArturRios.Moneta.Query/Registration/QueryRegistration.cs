@@ -97,6 +97,9 @@ public static class QueryRegistration
             FailuresReportQueryHandler>();
         services.AddScoped<IQueryHandlerAsync<DueReportQuery, DueReportQueryOutput>, DueReportQueryHandler>();
 
+        // UC-35.
+        services.AddScoped<IQueryHandlerAsync<DisputesQuery, DisputesQueryOutput>, DisputesQueryHandler>();
+
         // UC-44.
         services.AddScoped<IQueryHandlerAsync<ChangeHistoryQuery, ChangeHistoryQueryOutput>, ChangeHistoryQueryHandler>();
         services.AddScoped<IQueryHandlerAsync<GetCustomerDetailsQuery, CustomerDetailsQueryOutput>,

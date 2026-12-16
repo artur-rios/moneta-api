@@ -68,6 +68,7 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
     public DbSet<Refund> Refunds => Set<Refund>();
 
     public DbSet<Receipt> Receipts => Set<Receipt>();
+    public DbSet<Dispute> Disputes => Set<Dispute>();
 
     public DbSet<CompanyNotification> CompanyNotifications => Set<CompanyNotification>();
 
@@ -109,6 +110,7 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
         modelBuilder.Entity<Payment>().Configure();
         modelBuilder.Entity<Refund>().Configure();
         modelBuilder.Entity<Receipt>().Configure();
+        modelBuilder.Entity<Dispute>().Configure();
         modelBuilder.Entity<MethodSetup>().Configure();
         modelBuilder.Entity<CompanyNotification>().Configure();
         modelBuilder.Entity<SessionLink>().Configure();

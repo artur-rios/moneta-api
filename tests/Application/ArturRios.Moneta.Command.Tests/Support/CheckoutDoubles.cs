@@ -102,4 +102,9 @@ public static class TestSetups
         new AsyncFakeRepository<Payment, long>(), new AsyncFakeRepository<Refund, long>(),
         new AsyncFakeRepository<OutgoingEmail, long>(), new RecordingOutbox(), gateways, new RecordingEvents(),
         new TestTransactions(), clock);
+
+    public static Disputes NoDisputes(TimeProvider clock) => new(new AsyncFakeRepository<Payment, long>(),
+        new AsyncFakeRepository<Dispute, long>(), new AsyncFakeRepository<Subscription, long>(),
+        new AsyncFakeRepository<Member, long>(), new AsyncFakeRepository<OutgoingEmail, long>(), new RecordingOutbox(),
+        new RecordingEvents(), new TestTransactions(), clock);
 }

@@ -172,6 +172,26 @@ internal static class BillingDbMap
         payment.HasIndex(x => new { x.PaymentAccountId, x.CompanyReference }).IsUnique()
             .HasFilter("company_reference IS NOT NULL");
         payment.Ignore(x => x.Refundable);
+        payment.Ignore(x => x.HasOpenDispute);
+    }
+
+    public static void Configure(this EntityTypeBuilder<Dispute> dispute)
+    {
+        dispute.ToTable("dispute");
+        dispute.HasKey(x => x.Id);
+        dispute.Property(x => x.PublicId).IsRequired();
+        dispute.HasIndex(x => x.PublicId).IsUnique();
+        dispute.Property(x => x.CompanyReference).IsRequired().HasMaxLength(255);
+        dispute.Property(x => x.Amount).IsRequired();
+        dispute.Property(x => x.Reason).HasMaxLength(255);
+        dispute.Property(x => x.State).IsRequired().HasConversion<string>().HasMaxLength(16);
+        dispute.Property(x => x.CompanyUrl).HasMaxLength(512);
+        dispute.Property(x => x.OpenedAt).IsRequired();
+
+        // At most one per payment (§4.12).
+        dispute.HasOne(x => x.Payment).WithOne(x => x.Dispute).HasForeignKey<Dispute>(x => x.PaymentId)
+            .OnDelete(DeleteBehavior.Restrict);
+        dispute.HasIndex(x => x.PaymentId).IsUnique();
     }
 
     public static void Configure(this EntityTypeBuilder<Receipt> receipt)

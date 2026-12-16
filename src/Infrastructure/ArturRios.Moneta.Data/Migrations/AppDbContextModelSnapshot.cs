@@ -755,6 +755,76 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.ToTable("customer_session", (string)null);
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Dispute", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset?>("AnswerBy")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("answer_by");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<string>("CompanyReference")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("company_reference");
+
+                    b.Property<string>("CompanyUrl")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("company_url");
+
+                    b.Property<DateTimeOffset>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<long>("PaymentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("payment_id");
+
+                    b.Property<Guid>("PublicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("public_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.HasKey("Id")
+                        .HasName("pk_dispute");
+
+                    b.HasIndex("PaymentId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_dispute_payment_id");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_dispute_public_id");
+
+                    b.ToTable("dispute", (string)null);
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Event", b =>
                 {
                     b.Property<long>("Id")
@@ -2530,6 +2600,18 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.Navigation("Customer");
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Dispute", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Payment", "Payment")
+                        .WithOne("Dispute")
+                        .HasForeignKey("ArturRios.Moneta.Domain.Entities.Dispute", "PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_dispute_payment_payment_id");
+
+                    b.Navigation("Payment");
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Event", b =>
                 {
                     b.HasOne("ArturRios.Moneta.Domain.Entities.Seller", "Seller")
@@ -2942,6 +3024,8 @@ namespace ArturRios.Moneta.Data.Migrations
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Payment", b =>
                 {
+                    b.Navigation("Dispute");
+
                     b.Navigation("Refunds");
                 });
 

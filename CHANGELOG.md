@@ -284,6 +284,13 @@ All notable changes to this project are documented here. The format follows
   names who made the change (with their name and email while they are a member), the record, and its values before and
   after. Members' subscription changes are now recorded too: cancellations, undone cancellations, and changes of price,
   seats or coupon, with the bill a change charged.
+- Disputes (UC-35, moneta-docs#39): a company's dispute on a payment its account took is recorded Open, under the company's dispute id
+  and for the payment's amount, and the seller's Owners and Admins are emailed and its apps get `dispute.opened`. Its
+  outcome marks it Won or Lost (`dispute.closed`); one whose opening never arrived is recorded and closed at once. A
+  lost dispute suspends the subscription the payment paid for (`subscription.suspended`). `GET
+  /api/sellers/{sellerId}/disputes` lists them for every member, open ones first, at most 200, each with `companyUrl`,
+  Stripe's dashboard page where it is answered. The retention job deletes a bill's disputes with it. References
+  `ArturRios.Billing.Gateway` and `ArturRios.Billing.Stripe.Gateway` 0.3.0.
 
 ### Removed
 

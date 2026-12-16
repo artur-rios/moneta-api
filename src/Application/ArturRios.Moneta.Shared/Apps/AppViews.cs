@@ -171,6 +171,21 @@ public sealed record AppRefundView(
         refund.Payment.Bill.Currency, refund.Kind, refund.State);
 }
 
+/// <summary>The App API's Dispute (§5.11).</summary>
+public sealed record AppDisputeView(
+    Guid Id,
+    Guid PaymentId,
+    long Amount,
+    string Currency,
+    string? Reason,
+    DateTimeOffset? AnswerBy,
+    DisputeState State)
+{
+    /// <param name="dispute">With its payment and the payment's bill loaded.</param>
+    public static AppDisputeView From(Dispute dispute) => new(dispute.PublicId, dispute.Payment.PublicId,
+        dispute.Amount, dispute.Payment.Bill.Currency, dispute.Reason, dispute.AnswerBy, dispute.State);
+}
+
 /// <summary>The App API's Customer (§5.11); after a deletion (FR-CU-06) the erased fields are <c>null</c>.</summary>
 public sealed record AppCustomerView(
     Guid Id,
