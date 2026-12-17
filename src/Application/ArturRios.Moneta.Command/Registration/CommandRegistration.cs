@@ -32,6 +32,11 @@ public static class CommandRegistration
         services.AddScoped<IValidator<GoogleSignInCommand>, GoogleSignInCommandValidator>();
         services.AddScoped<ICommandHandlerAsync<GoogleSignInCommand, SignInCommandOutput>, GoogleSignInCommandHandler>();
 
+        // FR-AU-14: an account from an invitation.
+        services.AddScoped<IValidator<CreateInvitationAccountCommand>, CreateInvitationAccountCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<CreateInvitationAccountCommand, SignInCommandOutput>,
+            CreateInvitationAccountCommandHandler>();
+
         // UC-01.
         services.AddScoped<IValidator<InviteSellerCommand>, InviteSellerCommandValidator>();
         services.AddScoped<ICommandHandlerAsync<InviteSellerCommand, SellerInvitationCommandOutput>,
