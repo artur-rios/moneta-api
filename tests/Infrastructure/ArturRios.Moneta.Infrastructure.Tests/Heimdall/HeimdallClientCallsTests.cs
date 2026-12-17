@@ -478,7 +478,7 @@ public class HeimdallClientCallsTests
     }
 
     [UnitFact]
-    public async Task GivenAToken_WhenResetting_ThenTheBodyCarriesTokenAndPassword()
+    public async Task GivenAToken_WhenResetting_ThenTheBodyCarriesTokenAndNewPassword()
     {
         // Given
         _handler.Respond = (_, _) => Task.FromResult(Json(HttpStatusCode.OK, Envelope(null)));
@@ -491,7 +491,10 @@ public class HeimdallClientCallsTests
         Assert.Equal("/base/api/auth/password-reset", _handler.Requests[0].RequestUri!.AbsolutePath);
         using var body = JsonDocument.Parse(_handler.Bodies[0]);
         Assert.Equal("reset-token", body.RootElement.GetProperty("token").GetString());
-        Assert.Equal("a-new-password", body.RootElement.GetProperty("password").GetString());
+        // Heimdall's ResetPasswordCommand reads newPassword: a "password" key is ignored, and the reset is refused
+        // with "Password is required.".
+        Assert.Equal("a-new-password", body.RootElement.GetProperty("newPassword").GetString());
+        Assert.False(body.RootElement.TryGetProperty("password", out _));
     }
 
     [UnitFact]

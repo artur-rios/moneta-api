@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-17
+
+### Fixed
+
+- Setting a new password from a reset link (`POST /api/auth/password-reset`, FR-AU-16) works: the new password was
+  relayed to Heimdall under the wrong field name, so every reset answered `400` "Password is required." and
+  "Password must be at least 8 characters.", whatever the password.
+
 ## [0.2.1] - 2026-12-17
 
 ### Fixed
