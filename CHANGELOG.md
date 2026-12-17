@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Messages no longer name Heimdall, which a person using Moneta never sees: account creation's `503` is "Account
+  creation is unavailable right now. Try again later."; accepting an invitation while sign-in is down answers "Sign-in
+  is unavailable right now. Try again later."; a restricted account's `403` is "Your account's data processing is
+  restricted, so Moneta cannot be used."; and a sign-in Heimdall could not read is "The sign-in could not be read.".
+- A Heimdall that answers a requested registration code as sent but without the code (one older than caller delivery)
+  is now logged as a warning, so the operator learns why every account creation answers `503`.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added
@@ -36,12 +45,6 @@ All notable changes to this project are documented here. The format follows
   every invitee.
 - A registration Heimdall refuses for a reason other than the form (`400`) or an existing account (`409`), such as a
   scope out of plan, is now logged as a warning with its HTTP status, instead of only answering `503`.
-- Messages no longer name Heimdall, which a person using Moneta never sees: account creation's `503` is "Account
-  creation is unavailable right now. Try again later."; accepting an invitation while sign-in is down answers "Sign-in
-  is unavailable right now. Try again later."; a restricted account's `403` is "Your account's data processing is
-  restricted, so Moneta cannot be used."; and a sign-in Heimdall could not read is "The sign-in could not be read.".
-- A Heimdall that answers a requested registration code as sent but without the code (one older than caller delivery)
-  is now logged as a warning, so the operator learns why every account creation answers `503`.
 
 ### Upgrading
 
