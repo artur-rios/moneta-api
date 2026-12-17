@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-17
+
+### Fixed
+
+- Messages no longer name Heimdall, which a person using Moneta never sees: account creation's `503` is "Account
+  creation is unavailable right now. Try again later."; accepting an invitation while sign-in is down answers "Sign-in
+  is unavailable right now. Try again later."; a restricted account's `403` is "Your account's data processing is
+  restricted, so Moneta cannot be used."; and a sign-in Heimdall could not read is "The sign-in could not be read.".
+- A Heimdall that answers a requested registration code as sent but without the code (one older than caller delivery)
+  is now logged as a warning, so the operator learns why every account creation answers `503`.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added
@@ -19,7 +30,7 @@ All notable changes to this project are documented here. The format follows
   are kept nowhere. The invitation stays open, to be accepted next.
 - Password recovery (FR-AU-15, FR-AU-16, UC-45): `POST /api/auth/password-recovery` (`202` with the same message
   for every address) and `POST /api/auth/password-reset` (`400` with Heimdall's message for a bad token or
-  password), both anonymous and limited per address.
+  password, `429` when Heimdall limits the caller), both anonymous and limited per address.
 
 ### Changed
 

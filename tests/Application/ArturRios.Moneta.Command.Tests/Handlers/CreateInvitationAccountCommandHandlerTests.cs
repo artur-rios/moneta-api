@@ -272,7 +272,7 @@ public class CreateInvitationAccountCommandHandlerTests
         var result = await Handler().HandleAsync(Command(token), Token);
 
         // Then
-        Assert.Equal([InvitationMessages.HeimdallUnavailable], result.Errors);
+        Assert.Equal([InvitationAccountMessages.Unavailable], result.Errors);
     }
 
     [UnitFact]
@@ -306,7 +306,7 @@ public class CreateInvitationAccountCommandHandlerTests
         var result = await Handler().HandleAsync(Command(token), Token);
 
         // Then
-        Assert.Equal([InvitationMessages.HeimdallUnavailable], result.Errors);
+        Assert.Equal([InvitationAccountMessages.Unavailable], result.Errors);
     }
 
     [UnitFact]

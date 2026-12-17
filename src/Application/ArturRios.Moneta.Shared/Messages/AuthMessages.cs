@@ -15,7 +15,7 @@ public static class AuthMessages
     public const string ChallengeRequired = "The two-factor challenge is required.";
     public const string CodeRequired = "A code or a recovery code is required.";
     public const string IdTokenRequired = "Google's ID token is required.";
-    public const string InvalidRequest = "Heimdall could not read the sign-in.";
+    public const string InvalidRequest = "The sign-in could not be read.";
 
     public const string InvalidCredentials = "Invalid credentials.";
     public const string TwoFactorRejected = "The code is incorrect or already used, or the challenge expired. Sign in again.";
@@ -24,7 +24,7 @@ public static class AuthMessages
     public const string AccountExists = "A person with this email already exists. Sign in with your password.";
     public const string NoAccess = "This account has no access to Moneta.";
     public const string ProcessingRestricted =
-        "Your account's data processing is restricted, so Moneta cannot be used. Manage your account in Heimdall.";
+        "Your account's data processing is restricted, so Moneta cannot be used.";
     public const string TooManyAttempts = "Too many sign-in attempts. Try again later.";
     public const string SignInUnavailable = "Sign-in is unavailable right now. Try again later.";
 

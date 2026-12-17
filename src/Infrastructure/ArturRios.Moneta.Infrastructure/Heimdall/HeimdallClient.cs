@@ -109,7 +109,15 @@ public sealed class HeimdallClient(
             return new InvitationCodeResult(refusedOrUnavailable, null);
         }
 
-        // CoolingDown cannot happen with caller delivery, and a "Sent" with no code is a Heimdall that mailed it.
+        // CoolingDown cannot happen with caller delivery, and a "Sent" with no code is a Heimdall that mailed it: one
+        // older than caller delivery (8.5.0), which the operator needs to hear about, since every account creation
+        // fails until it is upgraded.
+        if (sent is { Outcome: "Sent", Code: null or "" })
+        {
+            logger.LogWarning(
+                "Heimdall sent a registration invitation without a code: it does not support caller delivery");
+        }
+
         return sent!.Outcome switch
         {
             "Sent" when sent.Code is { Length: > 0 } code => new InvitationCodeResult(InvitationCodeOutcome.Issued, code),

@@ -77,7 +77,7 @@ public class CreateInvitationAccountCommandHandler(
             case InvitationCodeOutcome.InvalidAddress:
                 return output.WithError(InvitationAccountMessages.AddressNotAccepted);
             default:
-                return output.WithError(InvitationMessages.HeimdallUnavailable);
+                return output.WithError(InvitationAccountMessages.Unavailable);
         }
 
         var password = command.Password!;
@@ -87,7 +87,7 @@ public class CreateInvitationAccountCommandHandler(
         if (RegistrationError(registered) is { } refused)
         {
             return refused.Count == 0
-                ? output.WithError(InvitationMessages.HeimdallUnavailable)
+                ? output.WithError(InvitationAccountMessages.Unavailable)
                 : output.WithErrors(refused);
         }
 
