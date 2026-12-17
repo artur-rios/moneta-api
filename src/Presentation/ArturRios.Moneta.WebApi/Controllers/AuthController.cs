@@ -70,4 +70,32 @@ public class AuthController(CommandMediator commandMediator) : Controller
     public async Task<ActionResult<DataOutput<SignInCommandOutput?>>> Google([FromBody] GoogleSignInCommand command) =>
         (await commandMediator.ExecuteCommandAsync<GoogleSignInCommand, SignInCommandOutput>(command))
         .ToActionResult(statusMap: AuthMessageMap.StatusCodes);
+
+    /// <summary>
+    ///     Asks for a password-reset link (FR-AU-15): 202 with the same message whatever the address, an unknown one
+    ///     included. The link, from Moneta's sender, opens moneta-ui's reset page.
+    /// </summary>
+    [HttpPost("password-recovery")]
+    [ProducesResponseType<DataOutput<PasswordCommandOutput>>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<DataOutput<PasswordCommandOutput>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<PasswordCommandOutput>>(StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType<DataOutput<PasswordCommandOutput>>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<DataOutput<PasswordCommandOutput?>>> RequestPasswordRecovery(
+        [FromBody] RequestPasswordRecoveryCommand command) =>
+        (await commandMediator.ExecuteCommandAsync<RequestPasswordRecoveryCommand, PasswordCommandOutput>(command))
+        .ToActionResult(statusMap: AuthMessageMap.StatusCodes);
+
+    /// <summary>
+    ///     Sets a new password with the reset link's token (FR-AU-16). 400 with Heimdall's message for an invalid,
+    ///     expired or used token, or a password that breaks its rules.
+    /// </summary>
+    [HttpPost("password-reset")]
+    [ProducesResponseType<DataOutput<PasswordCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<PasswordCommandOutput>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<PasswordCommandOutput>>(StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType<DataOutput<PasswordCommandOutput>>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<DataOutput<PasswordCommandOutput?>>> ResetPassword(
+        [FromBody] ResetPasswordCommand command) =>
+        (await commandMediator.ExecuteCommandAsync<ResetPasswordCommand, PasswordCommandOutput>(command))
+        .ToActionResult(statusMap: AuthMessageMap.StatusCodes);
 }
