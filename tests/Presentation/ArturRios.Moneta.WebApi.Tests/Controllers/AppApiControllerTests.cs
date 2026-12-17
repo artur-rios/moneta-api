@@ -365,4 +365,59 @@ public class AppApiControllerTests(FunctionalFixture fixture) : FunctionalTest(f
         Assert.Equal(1, await QueryDatabaseAsync(server, context => context.Events.CountAsync(
             x => x.SellerId == shop.Seller.Id && x.Type == EventTypes.CheckoutExpired, Token)));
     }
+
+    [FunctionalFact]
+    public async Task GivenAnOpenCheckout_WhenTheAppReadsIt_ThenItGets200WithTheCheckout()
+    {
+        // Given
+        var server = StartServer();
+        var shop = await ShopAsync(server);
+        var id = await OpenAsync(server, shop);
+
+        // When (§5.9, FR-CK-21)
+        var read = await SendAsync(server, HttpMethod.Get, $"/api/v1/checkouts/{id}", shop.Key);
+
+        // Then
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        var data = (await JsonAsync(read)).GetProperty("data");
+        Assert.Equal((id, "Open", shop.Price.PublicId, "user-42"),
+            (data.GetProperty("id").GetGuid(), data.GetProperty("state").GetString(),
+                data.GetProperty("priceId").GetGuid(), data.GetProperty("reference").GetString()));
+        Assert.EndsWith($"/checkout/{id}", data.GetProperty("url").GetString());
+    }
+
+    [FunctionalFact]
+    public async Task GivenAnOpenCheckoutPastItsExpiry_WhenTheAppReadsIt_ThenItReadsExpired()
+    {
+        // Given
+        var server = StartServer();
+        var shop = await ShopAsync(server);
+        var id = await OpenAsync(server, shop);
+        await QueryDatabaseAsync(server, context => context.Checkouts.Where(x => x.PublicId == id)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)), Token));
+
+        // When
+        var read = await SendAsync(server, HttpMethod.Get, $"/api/v1/checkouts/{id}", shop.Key);
+
+        // Then
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        Assert.Equal("Expired", (await JsonAsync(read)).GetProperty("data").GetProperty("state").GetString());
+    }
+
+    [FunctionalFact]
+    public async Task GivenAnotherSellersKeyOrNone_WhenItReadsTheCheckout_ThenItIsRefused()
+    {
+        // Given
+        var server = StartServer();
+        var shop = await ShopAsync(server);
+        var other = await ShopAsync(server);
+        var id = await OpenAsync(server, shop);
+        var path = $"/api/v1/checkouts/{id}";
+
+        // When, Then (FR-AU-07)
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(server, HttpMethod.Get, path, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(server, HttpMethod.Get, path, other.Key)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(server, HttpMethod.Get,
+            $"/api/v1/checkouts/{Guid.NewGuid()}", shop.Key)).StatusCode);
+    }
 }
