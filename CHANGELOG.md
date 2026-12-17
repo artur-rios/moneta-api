@@ -6,15 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Fixed
-
-- Creating an account from an invitation (`POST /api/invitations/{token}/account`) now has a budget per invitation
-  (IR-10, the same as the customer area's per-email budget): past it, `429` "Too many attempts with this invitation.
-  Try again later." with `Retry-After`, before Heimdall is asked for a code. Every attempt spends a code from Moneta's
-  one application budget in Heimdall, so one link's holder could otherwise make account creation unavailable for
-  every invitee.
-- A registration Heimdall refuses for a reason other than the form (`400`) or an existing account (`409`), such as a
-  scope out of plan, is now logged as a warning with its HTTP status, instead of only answering `503`.
+## [0.2.0] - 2026-12-17
 
 ### Added
 
@@ -34,6 +26,16 @@ All notable changes to this project are documented here. The format follows
 - Inviting a seller or a member no longer asks Heimdall anything (FR-PL-02 withdrawn): the invitee gets one email,
   Moneta's, whose one link opens the invitation's page, where they create their account or sign in. New invitations
   record `heimdallResult` `NotAsked`; a Heimdall refusal or outage no longer stops an invitation.
+
+### Fixed
+
+- Creating an account from an invitation (`POST /api/invitations/{token}/account`) now has a budget per invitation
+  (IR-10, the same as the customer area's per-email budget): past it, `429` "Too many attempts with this invitation.
+  Try again later." with `Retry-After`, before Heimdall is asked for a code. Every attempt spends a code from Moneta's
+  one application budget in Heimdall, so one link's holder could otherwise make account creation unavailable for
+  every invitee.
+- A registration Heimdall refuses for a reason other than the form (`400`) or an existing account (`409`), such as a
+  scope out of plan, is now logged as a warning with its HTTP status, instead of only answering `503`.
 
 ### Upgrading
 
