@@ -23,32 +23,6 @@ public class SellerMembersControllerTests(FunctionalFixture fixture) : Functiona
 
     private static string Unique() => $"member-{Guid.NewGuid():N}@example.com";
 
-    private void HeimdallInvites()
-    {
-        Fixture.Heimdall.Answer("POST /api/applications/token", 200, new
-        {
-            data = new { id = Guid.NewGuid(), token = "app-token", expiresAt = DateTimeOffset.UtcNow.AddMinutes(10) },
-            messages = new[] { "Application token issued." },
-            success = true
-        });
-        Fixture.Heimdall.Answer(InvitationsRequest, body => new FakeAnswer(200, new
-        {
-            data = new
-            {
-                results = new[]
-                {
-                    new
-                    {
-                        email = JsonDocument.Parse(body).RootElement.GetProperty("emails")[0].GetString(),
-                        outcome = "Sent"
-                    }
-                }
-            },
-            messages = new[] { "Invitations processed." },
-            success = true
-        }));
-    }
-
     private async Task<Seller> SellerAsync(WebApiHost<Program> server, SellerState state = SellerState.Active,
         params (Guid Identity, MemberRole Role)[] others)
     {
@@ -108,10 +82,9 @@ public class SellerMembersControllerTests(FunctionalFixture fixture) : Functiona
     }
 
     [FunctionalFact]
-    public async Task GivenAnOwner_WhenTheyInviteThenRevoke_ThenTheInvitationIsListedOpenThenGone()
+    public async Task GivenAnOwner_WhenTheyInviteThenRevoke_ThenOnlyMonetasEmailIsSentAndTheInvitationIsListedOpenThenGone()
     {
         // Given
-        HeimdallInvites();
         var server = StartServer();
         var seller = await SellerAsync(server);
         var email = Unique();
@@ -125,7 +98,7 @@ public class SellerMembersControllerTests(FunctionalFixture fixture) : Functiona
         // Then
         Assert.Equal(HttpStatusCode.Created, invited.StatusCode);
         var id = (await JsonAsync(invited)).GetProperty("data").GetProperty("id").GetGuid();
-        Assert.Contains(InvitationsRequest, Fixture.Heimdall.Requests);
+        Assert.DoesNotContain(InvitationsRequest, Fixture.Heimdall.Requests);
         Assert.Contains(Fixture.Hermes.Bodies, body => body.Contains(email) && body.Contains(seller.Name));
         var invitation = listed.GetProperty("data").GetProperty("invitations").EnumerateArray()
             .Single(x => x.GetProperty("id").GetGuid() == id);

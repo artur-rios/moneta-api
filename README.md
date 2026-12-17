@@ -79,22 +79,26 @@ Moneta's e-mails come from the sender of the Hermes client its API key belongs t
 
 ## Heimdall's Moneta scope (IR-22)
 
-Members and the platform admin sign in through Heimdall, in one scope its administrator creates once, with these
-settings:
+Members and the platform admin sign in through Heimdall, in one scope its administrator creates once in each
+environment, with these settings. People never see Heimdall: they create their account, sign in and reset their
+password on moneta-ui, and the email Heimdall still sends them comes from Moneta's sender.
 
 | Setting | Value |
 | --- | --- |
 | Name | `Moneta` |
 | Owner | The platform admin: Heimdall's Scope Admin owning the scope is Moneta's platform admin (BR-04) |
 | Registration mode | `InviteOnly`: a seller's member joins by invitation |
-| Invitation link base (`RegistrationInvitationUrl`) | moneta-ui's invitation page, such as `https://<moneta-ui host>/invitation` |
-| Password-reset link base (`PasswordResetUrl`) | moneta-ui's password-reset page, such as `https://<moneta-ui host>/reset-password` |
+| Invitation link base (`RegistrationInvitationUrl`) | Empty: Heimdall no longer mails Moneta's invitees, it gives Moneta the code (FR-AU-14) |
+| Password-reset link base (`PasswordResetUrl`) | moneta-ui's reset page, `https://<moneta-ui host>/reset-password` (for example `https://moneta.techcraftsmen.net/reset-password`) |
+| Sender (`senderName`, `senderAddress`) | `Moneta` at Moneta's address on the environment's mail domain, such as `moneta@techcraftsmen.net`. Only a Heimdall System Admin may set it, and the address must first be listed for Heimdall's client in Hermes (`SENDERS`) |
 
 Its id goes into `MONETA_HEIMDALL_SCOPE_ID`. Moneta is then registered as an **application** of the scope, with a
 secret: its id goes into `MONETA_HEIMDALL_APPLICATION_ID` and its secret into `MONETA_HEIMDALL_APPLICATION_SECRET`.
-The application sends the members' invitations, which needs Heimdall to let an application of an invite-only scope
-invite to it when the scope's owner allows it (IR-23,
-[heimdall-api#341](https://git.techcraftsmen.net/artur-rios/heimdall-api/issues/341)).
+When an invitee creates their account (`POST /api/invitations/{token}/account`), the application asks Heimdall for a
+registration code delivered to Moneta (`delivery: caller`, one hour) and spends it in the same request; the code is
+never stored or logged. This needs the scope's owner to allow the application to send registration invitations
+(IR-23, [heimdall-api#341](https://git.techcraftsmen.net/artur-rios/heimdall-api/issues/341), heimdall-api 8.4.0)
+and caller delivery (heimdall-api 8.5.0, [heimdall-api#356](https://git.techcraftsmen.net/artur-rios/heimdall-api/pulls/356)).
 
 A member's token is genuine when its ES256 signature checks out against the keys Heimdall publishes
 (`MONETA_HEIMDALL_JWKS_URL`), and its issuer and audience are `MONETA_HEIMDALL_TOKEN_ISSUER` and

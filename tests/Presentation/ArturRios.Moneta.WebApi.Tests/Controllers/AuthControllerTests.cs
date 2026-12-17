@@ -123,4 +123,57 @@ public class AuthControllerTests(FunctionalFixture fixture) : FunctionalTest(fix
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal(AuthMessages.GoogleNotAvailable, (await JsonAsync(response)).GetProperty("errors")[0].GetString());
     }
+
+    [FunctionalFact]
+    public async Task GivenNoBearer_WhenRequestingRecovery_ThenAnswers202()
+    {
+        // Given
+        Fixture.Heimdall.Answer("POST /api/auth/password-recovery", 200,
+            new { data = (object?)null, messages = new[] { "If the email exists, a reset link has been sent." } });
+        var server = StartServer();
+
+        // When
+        var response = await server.Client.PostAsJsonAsync("/api/auth/password-recovery",
+            new { email = "nobody@example.com" }, Token);
+
+        // Then
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Equal(AuthMessages.PasswordRecoveryRequested,
+            (await JsonAsync(response)).GetProperty("messages")[0].GetString());
+        Assert.Contains(FunctionalFixture.ScopeId, Fixture.Heimdall.Bodies.Single());
+    }
+
+    [FunctionalFact]
+    public async Task GivenAUsedToken_WhenResetting_ThenAnswers400WithHeimdallsMessage()
+    {
+        // Given
+        Fixture.Heimdall.Answer("POST /api/auth/password-reset", 400,
+            new { data = (object?)null, errors = new[] { "Token already used." } });
+        var server = StartServer();
+
+        // When
+        var response = await server.Client.PostAsJsonAsync("/api/auth/password-reset",
+            new { token = "reset-token", password = "a-new-password" }, Token);
+
+        // Then
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("Token already used.", (await JsonAsync(response)).GetProperty("errors")[0].GetString());
+    }
+
+    [FunctionalFact]
+    public async Task GivenAValidToken_WhenResetting_ThenAnswers200()
+    {
+        // Given
+        Fixture.Heimdall.Answer("POST /api/auth/password-reset", 200,
+            new { data = (object?)null, messages = new[] { "Password reset successfully." } });
+        var server = StartServer();
+
+        // When
+        var response = await server.Client.PostAsJsonAsync("/api/auth/password-reset",
+            new { token = "reset-token", password = "a-new-password" }, Token);
+
+        // Then
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(AuthMessages.PasswordReset, (await JsonAsync(response)).GetProperty("messages")[0].GetString());
+    }
 }

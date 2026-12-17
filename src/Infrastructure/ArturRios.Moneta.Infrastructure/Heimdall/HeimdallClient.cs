@@ -22,6 +22,9 @@ public sealed class HeimdallClient(
     /// <summary>Heimdall's readiness probe: 200 when its database answers, 503 when it does not.</summary>
     public const string ReadinessPath = "healthcheck/ready";
 
+    /// <summary>The shortest lifetime Heimdall gives a registration code: it is spent within the request anyway.</summary>
+    public static readonly TimeSpan CodeLifetime = TimeSpan.FromHours(1);
+
     private readonly BoundedJsonSender _sender = new(http, bounds.MaxResponseBytes, "Heimdall", logger);
 
     public Guid ScopeId => settings.ScopeId;
@@ -67,23 +70,75 @@ public sealed class HeimdallClient(
             "person lookup", cancellationToken,
             request => request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken));
 
+    public async Task<ServiceResult<HeimdallAnswer<object>>> RegisterAsync(string email, string name, string password,
+        string invitationCode, CancellationToken cancellationToken)
+    {
+        var result = await _sender.SendAsync<HeimdallAnswer<object>>(HttpMethod.Post, "api/auth/register",
+            new { scopeId = settings.ScopeId, name, email, password, invitationCode }, "registration",
+            cancellationToken);
+
+        // 400 and 409 are the form's and the person's (FR-AU-14); any other refusal, such as a scope out of plan,
+        // stops every invitee, so the operator must find it. Only the status: never the address, code or password.
+        if (result is { Failure: ServiceFailure.None, StatusCode: >= 400 and < 500 and not 400 and not 409 })
+        {
+            logger.LogWarning("Heimdall refused a registration: HTTP {Status}", result.StatusCode);
+        }
+
+        return result;
+    }
+
+    public Task<ServiceResult<HeimdallAnswer<object>>> RequestPasswordRecoveryAsync(string email,
+        CancellationToken cancellationToken) =>
+        _sender.SendAsync<HeimdallAnswer<object>>(HttpMethod.Post, "api/auth/password-recovery",
+            new { email, scopeId = settings.ScopeId }, "password recovery", cancellationToken);
+
+    public Task<ServiceResult<HeimdallAnswer<object>>> ResetPasswordAsync(string token, string password,
+        CancellationToken cancellationToken) =>
+        _sender.SendAsync<HeimdallAnswer<object>>(HttpMethod.Post, "api/auth/password-reset",
+            new { token, password }, "password reset", cancellationToken);
+
+    public async Task<InvitationCodeResult> RequestInvitationCodeAsync(string email,
+        CancellationToken cancellationToken)
+    {
+        var (failure, sent) = await InviteAsync(
+            new { emails = new[] { email }, lifetimeInSeconds = (int)CodeLifetime.TotalSeconds, delivery = "caller" },
+            cancellationToken);
+
+        if (failure is { } refusedOrUnavailable)
+        {
+            return new InvitationCodeResult(refusedOrUnavailable, null);
+        }
+
+        // CoolingDown cannot happen with caller delivery, and a "Sent" with no code is a Heimdall that mailed it.
+        return sent!.Outcome switch
+        {
+            "Sent" when sent.Code is { Length: > 0 } code => new InvitationCodeResult(InvitationCodeOutcome.Issued, code),
+            "AlreadyRegistered" => new InvitationCodeResult(InvitationCodeOutcome.AlreadyRegistered, null),
+            "Invalid" => new InvitationCodeResult(InvitationCodeOutcome.InvalidAddress, null),
+            _ => new InvitationCodeResult(InvitationCodeOutcome.Unavailable, null)
+        };
+    }
+
+    /// <summary>
+    ///     Sends one registration invitation with Moneta's application token: Heimdall's result for the address, or why
+    ///     there is none.
+    /// </summary>
     /// <remarks>
     ///     A cached token Heimdall no longer accepts (401) is dropped, and the invitation sent once more with a new one.
     ///     A 429 is a wait, not a refusal; any other 4xx is a refusal only Heimdall's configuration fixes: the
-    ///     application not allowed to send invitations (403), the scope not taking them (409), and so on.
+    ///     application not allowed to send invitations (403), the scope not taking them (409), and so on. The answer
+    ///     body, which may carry a code, is never logged.
     /// </remarks>
-    public async Task<RegistrationInvitationOutcome> SendRegistrationInvitationAsync(string email, TimeSpan lifetime,
+    private async Task<(InvitationCodeOutcome? Failure, InvitationResult? Result)> InviteAsync(object payload,
         CancellationToken cancellationToken)
     {
-        var payload = new { emails = new[] { email }, lifetimeInSeconds = (int)lifetime.TotalSeconds };
-
         for (var attempt = 0; ; attempt++)
         {
             var token = await applicationTokens.GetAsync(IssueApplicationTokenAsync, cancellationToken);
 
             if (token.Value is null)
             {
-                return token.Failure;
+                return (token.Failure, null);
             }
 
             var result = await _sender.SendAsync<HeimdallAnswer<InvitationResults>>(HttpMethod.Post,
@@ -93,7 +148,7 @@ public sealed class HeimdallClient(
 
             if (result.Failure != ServiceFailure.None || result.StatusCode == 429)
             {
-                return RegistrationInvitationOutcome.Unavailable;
+                return (InvitationCodeOutcome.Unavailable, null);
             }
 
             if (result.StatusCode == 401 && attempt == 0)
@@ -105,10 +160,12 @@ public sealed class HeimdallClient(
             if (!result.IsSuccessStatus)
             {
                 logger.LogWarning("Heimdall refused a registration invitation: HTTP {Status}", result.StatusCode);
-                return RegistrationInvitationOutcome.Refused;
+                return (InvitationCodeOutcome.Refused, null);
             }
 
-            return result.Body?.Data?.Results is [var sent, ..] ? OutcomeOf(sent.Outcome) : RegistrationInvitationOutcome.Unavailable;
+            return result.Body?.Data?.Results is [var sent, ..]
+                ? (null, sent)
+                : (InvitationCodeOutcome.Unavailable, null);
         }
     }
 
@@ -121,35 +178,29 @@ public sealed class HeimdallClient(
 
         if (result.Failure != ServiceFailure.None || result.StatusCode == 429)
         {
-            return IssuedApplicationToken.Failed(RegistrationInvitationOutcome.Unavailable);
+            return IssuedApplicationToken.Failed(InvitationCodeOutcome.Unavailable);
         }
 
         if (result is { IsSuccessStatus: true, Body.Data: { Token: { Length: > 0 } value, ExpiresAt: var expiresAt } })
         {
-            return new IssuedApplicationToken(value, expiresAt, RegistrationInvitationOutcome.Sent);
+            return new IssuedApplicationToken(value, expiresAt, InvitationCodeOutcome.Issued);
         }
 
         logger.LogWarning("Heimdall did not issue Moneta's application token: HTTP {Status}", result.StatusCode);
 
         return IssuedApplicationToken.Failed(result.IsSuccessStatus
-            ? RegistrationInvitationOutcome.Unavailable
-            : RegistrationInvitationOutcome.Refused);
+            ? InvitationCodeOutcome.Unavailable
+            : InvitationCodeOutcome.Refused);
     }
-
-    // CoolingDown: the address was sent a code minutes ago, which still works.
-    private static RegistrationInvitationOutcome OutcomeOf(string? outcome) => outcome switch
-    {
-        "Sent" or "CoolingDown" => RegistrationInvitationOutcome.Sent,
-        "AlreadyRegistered" => RegistrationInvitationOutcome.AlreadyRegistered,
-        "Invalid" => RegistrationInvitationOutcome.InvalidAddress,
-        _ => RegistrationInvitationOutcome.Unavailable
-    };
 
     private sealed record ApplicationToken(string? Token, DateTimeOffset ExpiresAt);
 
     private sealed record InvitationResults(IReadOnlyList<InvitationResult>? Results);
 
-    private sealed record InvitationResult(string? Email, string? Outcome);
+    private sealed record InvitationResult(string? Email, string? Outcome, string? Code)
+    {
+        public override string ToString() => $"InvitationResult {{ Outcome = {Outcome} }}";
+    }
 
     /// <summary>One bounded request to Heimdall, for the calls the identity use cases add.</summary>
     public Task<ServiceResult<TResponse>> SendAsync<TResponse>(HttpMethod method, string path, object? payload,

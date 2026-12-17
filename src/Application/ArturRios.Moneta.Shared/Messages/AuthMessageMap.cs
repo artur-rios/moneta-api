@@ -23,6 +23,10 @@ public static class AuthMessageMap
         [AuthMessages.NoAccess] = HttpStatusCodes.Forbidden,
         [AuthMessages.ProcessingRestricted] = HttpStatusCodes.Forbidden,
         [AuthMessages.TooManyAttempts] = HttpStatusCodes.TooManyRequests,
-        [AuthMessages.SignInUnavailable] = HttpStatusCodes.ServiceUnavailable
+        [AuthMessages.SignInUnavailable] = HttpStatusCodes.ServiceUnavailable,
+        [AuthMessages.PasswordRecoveryRequested] = HttpStatusCodes.Accepted,
+        [AuthMessages.PasswordReset] = HttpStatusCodes.Ok,
+        [AuthMessages.ResetTokenRequired] = HttpStatusCodes.BadRequest,
+        [AuthMessages.PasswordRecoveryUnavailable] = HttpStatusCodes.ServiceUnavailable
     };
 }

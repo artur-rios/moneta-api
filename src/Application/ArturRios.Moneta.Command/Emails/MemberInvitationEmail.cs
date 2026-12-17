@@ -6,8 +6,9 @@ namespace ArturRios.Moneta.Command.Emails;
 
 /// <summary>
 ///     Moneta's member invitation email (FR-PL-03), in Portuguese (Brazil) and English in one message, as the seller
-///     invitation's is: nothing tells Moneta the invitee's language. It names the seller and the role, and says whether to
-///     register first, with Heimdall's own invitation, or only to sign in (UC-04 AF-04).
+///     invitation's is: nothing tells Moneta the invitee's language. It names the seller and the role, and is the only email the
+///     invitee receives: its one link opens the invitation's page, where they create their account, or sign in, and
+///     accept (FR-AU-14).
 /// </summary>
 public static class MemberInvitationEmail
 {
@@ -15,10 +16,9 @@ public static class MemberInvitationEmail
         $"Convite para participar de {seller} no Moneta / Invitation to join {seller} on Moneta";
 
     public static EmailMessage Compose(string to, string seller, MemberRole role, Uri link,
-        HeimdallInvitationResult heimdallResult, DateTimeOffset expiresAt)
+        DateTimeOffset expiresAt)
     {
         var expiry = expiresAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-        var registered = heimdallResult == HeimdallInvitationResult.AlreadyRegistered;
         var (papel, roleName) = role switch
         {
             MemberRole.Owner => ("Proprietário", "Owner"),
@@ -26,27 +26,15 @@ public static class MemberInvitationEmail
             _ => ("Leitor", "Viewer")
         };
 
-        var portuguese = registered
-            ? $"""
-               Você já tem uma conta: abra este link, entre e aceite o convite:
-               {link}
-               """
-            : $"""
-               1. Cadastre-se com o convite de cadastro do Heimdall, que chega em outro email.
-               2. Abra este link, entre e aceite o convite:
-               {link}
-               """;
+        var portuguese = $"""
+                          Abra este link para criar sua conta, ou entrar se já tiver uma, e aceitar o convite:
+                          {link}
+                          """;
 
-        var english = registered
-            ? $"""
-               You already have an account: open this link, sign in and accept the invitation:
-               {link}
-               """
-            : $"""
-               1. Register with the registration invitation Heimdall sends you in another email.
-               2. Open this link, sign in and accept the invitation:
-               {link}
-               """;
+        var english = $"""
+                       Open this link to create your account, or sign in if you already have one, and accept the invitation:
+                       {link}
+                       """;
 
         var body = $"""
                     Olá,

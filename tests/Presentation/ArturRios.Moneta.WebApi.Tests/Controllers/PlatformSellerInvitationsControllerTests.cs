@@ -21,28 +21,6 @@ public class PlatformSellerInvitationsControllerTests(FunctionalFixture fixture)
 
     private static string Unique() => $"seller-{Guid.NewGuid():N}@example.com";
 
-    private void HeimdallInvites(string outcome = "Sent", int status = 200)
-    {
-        Fixture.Heimdall.Answer("POST /api/applications/token", 200, new
-        {
-            data = new { id = Guid.NewGuid(), token = "app-token", expiresAt = DateTimeOffset.UtcNow.AddMinutes(10) },
-            messages = new[] { "Application token issued." },
-            success = true
-        });
-        Fixture.Heimdall.Answer(InvitationsRequest, body => new FakeAnswer(status, new
-        {
-            data = new
-            {
-                results = new[]
-                {
-                    new { email = JsonDocument.Parse(body).RootElement.GetProperty("emails")[0].GetString(), outcome }
-                }
-            },
-            messages = new[] { "Invitations processed." },
-            success = status == 200
-        }));
-    }
-
     private HttpRequestMessage Request(HttpMethod method, string path, object? body = null, bool admin = true,
         string? token = null)
     {
@@ -117,10 +95,9 @@ public class PlatformSellerInvitationsControllerTests(FunctionalFixture fixture)
     }
 
     [FunctionalFact]
-    public async Task GivenThePlatformAdmin_WhenAnAddressIsInvited_ThenHeimdallAndHermesAreCalledAndTheListShowsItOpenAndSent()
+    public async Task GivenThePlatformAdmin_WhenAnAddressIsInvited_ThenOnlyHermesIsCalledAndTheListShowsItOpenAndSent()
     {
         // Given
-        HeimdallInvites();
         var server = StartServer();
         var email = Unique();
 
@@ -129,8 +106,8 @@ public class PlatformSellerInvitationsControllerTests(FunctionalFixture fixture)
 
         // Then
         Assert.Equal(SellerInvitationMessages.Created, created.GetProperty("messages")[0].GetString());
-        Assert.Contains("POST /api/applications/token", Fixture.Heimdall.Requests);
-        Assert.Contains(InvitationsRequest, Fixture.Heimdall.Requests);
+        Assert.DoesNotContain("POST /api/applications/token", Fixture.Heimdall.Requests);
+        Assert.DoesNotContain(InvitationsRequest, Fixture.Heimdall.Requests);
         Assert.Contains("POST /api/emails", Fixture.Hermes.Requests);
         Assert.Contains(Fixture.Hermes.Bodies, body => body.Contains(email) &&
                                                      body.Contains("https://moneta.functional.test/invitations/"));
@@ -139,7 +116,7 @@ public class PlatformSellerInvitationsControllerTests(FunctionalFixture fixture)
         var listed = list.GetProperty("data").EnumerateArray().Single(item => item.GetProperty("email").GetString() == email);
         Assert.Equal("Open", listed.GetProperty("state").GetString());
         Assert.Equal("Sent", listed.GetProperty("emailState").GetString());
-        Assert.Equal("Sent", listed.GetProperty("heimdallResult").GetString());
+        Assert.Equal("NotAsked", listed.GetProperty("heimdallResult").GetString());
         Assert.Equal(created.GetProperty("data").GetProperty("id").GetString(), listed.GetProperty("id").GetString());
     }
 
@@ -161,7 +138,6 @@ public class PlatformSellerInvitationsControllerTests(FunctionalFixture fixture)
     public async Task GivenAnOpenInvitation_WhenTheAddressIsInvitedAgain_ThenItIsA409()
     {
         // Given
-        HeimdallInvites();
         var server = StartServer();
         var email = Unique();
         await InviteAsync(server, email);
@@ -177,7 +153,6 @@ public class PlatformSellerInvitationsControllerTests(FunctionalFixture fixture)
     public async Task GivenTwoRequestsForOneAddressAtOnce_WhenInvited_ThenOnlyOneInvitationIsOpened()
     {
         // Given
-        HeimdallInvites();
         var server = StartServer();
         var email = Unique();
 
@@ -192,45 +167,10 @@ public class PlatformSellerInvitationsControllerTests(FunctionalFixture fixture)
         Assert.Equal(1, await QueryDatabaseAsync(server, db => db.SellerInvitations.CountAsync(x => x.Email == email, Token)));
     }
 
-    [FunctionalTheory]
-    [InlineData(403, SellerInvitationMessages.HeimdallRefused)]
-    [InlineData(409, SellerInvitationMessages.HeimdallRefused)]
-    [InlineData(503, SellerInvitationMessages.HeimdallUnavailable)]
-    public async Task GivenHeimdallNotSending_WhenInvited_ThenItIsA503AndNothingIsRecorded(int status, string message)
-    {
-        // Given
-        HeimdallInvites(status: status);
-        var server = StartServer();
-        var email = Unique();
-
-        // When
-        var response = await InviteAsync(server, email, HttpStatusCode.ServiceUnavailable);
-
-        // Then
-        Assert.Equal([message], Errors(response));
-        Assert.Equal(0, await QueryDatabaseAsync(server, db => db.SellerInvitations.CountAsync(x => x.Email == email, Token)));
-        Assert.Empty(Fixture.Hermes.Requests);
-    }
-
-    [FunctionalFact]
-    public async Task GivenAnAddressAlreadyRegistered_WhenInvited_ThenItIsRecordedAsSuch()
-    {
-        // Given
-        HeimdallInvites("AlreadyRegistered");
-        var server = StartServer();
-
-        // When
-        var created = await InviteAsync(server, Unique());
-
-        // Then
-        Assert.Equal("AlreadyRegistered", created.GetProperty("data").GetProperty("heimdallResult").GetString());
-    }
-
     [FunctionalFact]
     public async Task GivenHermesDown_WhenInvited_ThenTheInvitationStandsAndItsEmailIsSentByTheJobLater()
     {
         // Given
-        HeimdallInvites();
         Fixture.Hermes.Status = 503;
         var server = StartServer();
         var email = Unique();
@@ -264,7 +204,6 @@ public class PlatformSellerInvitationsControllerTests(FunctionalFixture fixture)
     public async Task GivenAnEmailLeasedToItsSender_WhenTheJobRuns_ThenItIsNotSentTwice()
     {
         // Given
-        HeimdallInvites();
         Fixture.Hermes.Status = 503;
         var server = StartServer();
         var email = Unique();
@@ -286,7 +225,6 @@ public class PlatformSellerInvitationsControllerTests(FunctionalFixture fixture)
     public async Task GivenAnOpenInvitation_WhenRevokedTwice_ThenItIsRevokedThenA409()
     {
         // Given
-        HeimdallInvites();
         var server = StartServer();
         var id = (await InviteAsync(server, Unique())).GetProperty("data").GetProperty("id").GetString();
 

@@ -428,4 +428,165 @@ public class InvitationsControllerTests(FunctionalFixture fixture) : FunctionalT
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal([InvitationMessages.OtherAddress], Errors(await JsonAsync(response)));
     }
+
+    private void HeimdallRegisters(string personToken)
+    {
+        Fixture.Heimdall.Answer("POST /api/applications/token", 200, new
+        {
+            data = new { id = Guid.NewGuid(), token = "app-token", expiresAt = DateTimeOffset.UtcNow.AddMinutes(10) },
+            messages = new[] { "Application token issued." },
+            success = true
+        });
+        Fixture.Heimdall.Answer($"POST /api/scopes/{FunctionalFixture.ScopeId}/registration-invitations", body =>
+            new FakeAnswer(200, new
+            {
+                data = new
+                {
+                    results = new[]
+                    {
+                        new
+                        {
+                            email = JsonDocument.Parse(body).RootElement.GetProperty("emails")[0].GetString(),
+                            outcome = "Sent",
+                            code = "ABCD-EFGH-JKLM-NPQR"
+                        }
+                    }
+                },
+                messages = new[] { "Invitations processed." },
+                success = true
+            }));
+        Fixture.Heimdall.Answer("POST /api/auth/register", 201, new
+        {
+            data = new { personId = Guid.NewGuid() },
+            messages = new[] { "Your account is ready. You can sign in now." },
+            success = true
+        });
+        Fixture.Heimdall.Answer("POST /api/auth/login", 200, new
+        {
+            data = new
+            {
+                token = personToken,
+                expiresAt = DateTimeOffset.UtcNow.AddHours(1),
+                requiresTwoFactor = false,
+                processingRestricted = false
+            },
+            messages = new[] { "Login successful." },
+            success = true
+        });
+    }
+
+    [FunctionalFact]
+    public async Task GivenAnOpenInvitation_WhenPostingTheAccount_ThenAnswers200WithAToken()
+    {
+        // Given
+        var personToken = Fixture.IssueToken(Guid.NewGuid());
+        HeimdallRegisters(personToken);
+        using var server = StartServer();
+        var email = $"{Unique("account")}@example.com";
+        var invitation = await InviteAsync(server, email);
+
+        // When
+        var response = await server.Client.SendAsync(Request(HttpMethod.Post, $"/api/invitations/{invitation}/account",
+            null, new { name = "Ada Lovelace", password = "a-long-password" }), Token);
+
+        // Then
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var envelope = await JsonAsync(response);
+        Assert.Equal(personToken, envelope.GetProperty("data").GetProperty("token").GetString());
+        Assert.Equal(AuthMessages.SignedIn, envelope.GetProperty("messages")[0].GetString());
+        var register = Fixture.Heimdall.Bodies.Single(body => body.Contains("invitationCode"));
+        Assert.Contains(email, register);
+        Assert.Contains("ABCD-EFGH-JKLM-NPQR", register);
+        Assert.Equal(InvitationState.Open, await StateAsync(server, email));
+    }
+
+    [FunctionalFact]
+    public async Task GivenNoBearer_WhenPostingTheAccount_ThenItIsNotRefusedAs401()
+    {
+        // Given
+        using var server = StartServer();
+
+        // When
+        var response = await server.Client.SendAsync(Request(HttpMethod.Post,
+            $"/api/invitations/{InvitationTokens.New()}/account", null,
+            new { name = "Ada Lovelace", password = "a-long-password" }), Token);
+
+        // Then
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal([InvitationMessages.NotFound], Errors(await JsonAsync(response)));
+    }
+
+    [FunctionalFact]
+    public async Task GivenOneInvitationTriedFiveTimes_WhenPostingTheAccountAgain_ThenAnswers429WithRetryAfter()
+    {
+        // Given: every attempt asks Heimdall for a code, so one link's attempts have their own budget (IR-10).
+        HeimdallRegisters(Fixture.IssueToken(Guid.NewGuid()));
+        Fixture.Heimdall.Answer("POST /api/auth/register", 400, new
+        {
+            data = (object?)null,
+            errors = new[] { "Password must be at least 8 characters." }
+        });
+        using var server = StartServer();
+        var invitation = await InviteAsync(server, $"{Unique("retries")}@example.com");
+
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await server.Client.SendAsync(Request(HttpMethod.Post,
+                $"/api/invitations/{invitation}/account", null, new { name = "Ada Lovelace", password = "short" }),
+                Token)).StatusCode);
+        }
+
+        // When
+        var refused = await server.Client.SendAsync(Request(HttpMethod.Post,
+            $"/api/invitations/{invitation}/account", null, new { name = "Ada Lovelace", password = "short" }), Token);
+
+        // Then
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Equal("300", refused.Headers.GetValues("Retry-After").Single());
+        Assert.Equal([InvitationAccountMessages.TooManyAttempts], Errors(await JsonAsync(refused)));
+    }
+
+    [FunctionalFact]
+    public async Task GivenAnAddressWithAnAccount_WhenPostingTheAccount_ThenAnswers409SignInInstead()
+    {
+        // Given
+        HeimdallRegisters(Fixture.IssueToken(Guid.NewGuid()));
+        Fixture.Heimdall.Answer("POST /api/auth/register", 409, new
+        {
+            data = (object?)null,
+            errors = new[] { "This address already has an account. Sign in instead." }
+        });
+        using var server = StartServer();
+        var invitation = await InviteAsync(server, $"{Unique("taken")}@example.com");
+
+        // When
+        var response = await server.Client.SendAsync(Request(HttpMethod.Post, $"/api/invitations/{invitation}/account",
+            null, new { name = "Ada Lovelace", password = "a-long-password" }), Token);
+
+        // Then
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal([InvitationAccountMessages.AlreadyHasAccount], Errors(await JsonAsync(response)));
+    }
+
+    [FunctionalFact]
+    public async Task GivenAPasswordHeimdallRefuses_WhenPostingTheAccount_ThenAnswers400WithItsMessage()
+    {
+        // Given
+        HeimdallRegisters(Fixture.IssueToken(Guid.NewGuid()));
+        Fixture.Heimdall.Answer("POST /api/auth/register", 400, new
+        {
+            data = (object?)null,
+            errors = new[] { "Password must be at least 12 characters long." }
+        });
+        using var server = StartServer();
+        var invitation = await InviteAsync(server, $"{Unique("weak")}@example.com");
+
+        // When
+        var response = await server.Client.SendAsync(Request(HttpMethod.Post, $"/api/invitations/{invitation}/account",
+            null, new { name = "Ada Lovelace", password = "short" }), Token);
+
+        // Then
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["Password must be at least 12 characters long."], Errors(await JsonAsync(response)));
+    }
 }
