@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-17
+
 ### Fixed
 
 - Apps can read a checkout (`GET /api/v1/checkouts/{id}`, FR-CK-21), as the App API specifies: the route was
