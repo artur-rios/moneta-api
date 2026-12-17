@@ -7,6 +7,7 @@ using ArturRios.Moneta.Domain.Entities;
 using ArturRios.Moneta.Shared.Identity;
 using ArturRios.Moneta.Shared.Messages;
 using ArturRios.Moneta.Shared.Outbound;
+using ArturRios.Moneta.Shared.RateLimiting;
 using ArturRios.Output;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
@@ -27,8 +28,15 @@ public class CreateInvitationAccountCommandHandler(
     IHeimdallTokenReader reader,
     MemberProfiles profiles,
     IValidator<CreateInvitationAccountCommand> validator,
+    ITargetRateLimiter limiter,
     TimeProvider clock) : ICommandHandlerAsync<CreateInvitationAccountCommand, SignInCommandOutput>
 {
+    /// <summary>
+    ///     Each invitation's own budget of attempts (IR-10): every attempt asks Heimdall for a code, from Moneta's one
+    ///     application budget there, so one link's holder must not spend it for every invitee.
+    /// </summary>
+    public const string RateLimitScope = "invitation-account";
+
     public async Task<DataOutput<SignInCommandOutput?>> HandleAsync(CreateInvitationAccountCommand command,
         CancellationToken cancellationToken = default)
     {
@@ -50,6 +58,11 @@ public class CreateInvitationAccountCommandHandler(
         if (!validation.IsValid)
         {
             return output.WithErrors(validation.Errors.Select(failure => failure.ErrorMessage));
+        }
+
+        if (!limiter.TryAcquire(RateLimitScope, command.Token))
+        {
+            return output.WithError(InvitationAccountMessages.TooManyAttempts);
         }
 
         // AF-09, AF-12.

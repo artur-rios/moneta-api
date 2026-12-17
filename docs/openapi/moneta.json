@@ -6659,7 +6659,7 @@
         "tags": [
           "Invitations"
         ],
-        "summary": "Creates the invitee's account in Moneta's scope, for the invitation's address, and signs them in (FR-AU-14):\nanswers as `POST /api/auth/sign-in` does, a two-step challenge included. The invitation stays open, to be\naccepted next. 400 with Heimdall's messages for a name or password it refuses; 404 for a link no invitation\nhas; 409 when it was used, revoked or has expired, when the address already has an account (\"Sign in\ninstead.\"), or when Heimdall no longer accepts the invitation; 503 when Heimdall cannot register anyone now.",
+        "summary": "Creates the invitee's account in Moneta's scope, for the invitation's address, and signs them in (FR-AU-14):\nanswers as `POST /api/auth/sign-in` does, a two-step challenge included. The invitation stays open, to be\naccepted next. 400 with Heimdall's messages for a name or password it refuses; 404 for a link no invitation\nhas; 409 when it was used, revoked or has expired, when the address already has an account (\"Sign in\ninstead.\"), or when Heimdall no longer accepts the invitation; 429 with `Retry-After` when the caller's\naddress or the invitation tried too often; 503 when Heimdall cannot register anyone now.",
         "operationId": "Invitations_CreateAccount",
         "parameters": [
           {
@@ -6754,6 +6754,21 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
             "content": {
               "application/json": {
                 "schema": {

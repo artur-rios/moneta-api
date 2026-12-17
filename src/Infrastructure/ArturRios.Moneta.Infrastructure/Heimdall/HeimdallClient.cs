@@ -70,11 +70,22 @@ public sealed class HeimdallClient(
             "person lookup", cancellationToken,
             request => request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken));
 
-    public Task<ServiceResult<HeimdallAnswer<object>>> RegisterAsync(string email, string name, string password,
-        string invitationCode, CancellationToken cancellationToken) =>
-        _sender.SendAsync<HeimdallAnswer<object>>(HttpMethod.Post, "api/auth/register",
+    public async Task<ServiceResult<HeimdallAnswer<object>>> RegisterAsync(string email, string name, string password,
+        string invitationCode, CancellationToken cancellationToken)
+    {
+        var result = await _sender.SendAsync<HeimdallAnswer<object>>(HttpMethod.Post, "api/auth/register",
             new { scopeId = settings.ScopeId, name, email, password, invitationCode }, "registration",
             cancellationToken);
+
+        // 400 and 409 are the form's and the person's (FR-AU-14); any other refusal, such as a scope out of plan,
+        // stops every invitee, so the operator must find it. Only the status: never the address, code or password.
+        if (result is { Failure: ServiceFailure.None, StatusCode: >= 400 and < 500 and not 400 and not 409 })
+        {
+            logger.LogWarning("Heimdall refused a registration: HTTP {Status}", result.StatusCode);
+        }
+
+        return result;
+    }
 
     public Task<ServiceResult<HeimdallAnswer<object>>> RequestPasswordRecoveryAsync(string email,
         CancellationToken cancellationToken) =>

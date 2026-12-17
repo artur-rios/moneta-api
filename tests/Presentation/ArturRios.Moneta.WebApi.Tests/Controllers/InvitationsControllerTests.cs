@@ -517,6 +517,36 @@ public class InvitationsControllerTests(FunctionalFixture fixture) : FunctionalT
     }
 
     [FunctionalFact]
+    public async Task GivenOneInvitationTriedFiveTimes_WhenPostingTheAccountAgain_ThenAnswers429WithRetryAfter()
+    {
+        // Given: every attempt asks Heimdall for a code, so one link's attempts have their own budget (IR-10).
+        HeimdallRegisters(Fixture.IssueToken(Guid.NewGuid()));
+        Fixture.Heimdall.Answer("POST /api/auth/register", 400, new
+        {
+            data = (object?)null,
+            errors = new[] { "Password must be at least 8 characters." }
+        });
+        using var server = StartServer();
+        var invitation = await InviteAsync(server, $"{Unique("retries")}@example.com");
+
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await server.Client.SendAsync(Request(HttpMethod.Post,
+                $"/api/invitations/{invitation}/account", null, new { name = "Ada Lovelace", password = "short" }),
+                Token)).StatusCode);
+        }
+
+        // When
+        var refused = await server.Client.SendAsync(Request(HttpMethod.Post,
+            $"/api/invitations/{invitation}/account", null, new { name = "Ada Lovelace", password = "short" }), Token);
+
+        // Then
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Equal("300", refused.Headers.GetValues("Retry-After").Single());
+        Assert.Equal([InvitationAccountMessages.TooManyAttempts], Errors(await JsonAsync(refused)));
+    }
+
+    [FunctionalFact]
     public async Task GivenAnAddressWithAnAccount_WhenPostingTheAccount_ThenAnswers409SignInInstead()
     {
         // Given

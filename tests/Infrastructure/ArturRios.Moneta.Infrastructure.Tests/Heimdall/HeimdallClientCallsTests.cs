@@ -5,6 +5,7 @@ using ArturRios.Moneta.Infrastructure.Tests.Support;
 using ArturRios.Moneta.Shared.Identity;
 using ArturRios.Moneta.Shared.Outbound;
 using ArturRios.Util.Test.Attributes;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
 namespace ArturRios.Moneta.Infrastructure.Tests.Heimdall;
@@ -388,6 +389,35 @@ public class HeimdallClientCallsTests
         // Then
         Assert.Equal(new InvitationCodeResult(InvitationCodeOutcome.Refused, null), result);
         Assert.Equal(2, _handler.Requests.Count(request => request.RequestUri!.AbsolutePath == InvitationsPath));
+    }
+
+    [UnitTheory]
+    [InlineData(HttpStatusCode.Forbidden, true)]
+    [InlineData(HttpStatusCode.PaymentRequired, true)]
+    [InlineData(HttpStatusCode.TooManyRequests, true)]
+    [InlineData(HttpStatusCode.BadRequest, false)]
+    [InlineData(HttpStatusCode.Conflict, false)]
+    [InlineData(HttpStatusCode.Created, false)]
+    public async Task GivenHeimdallsAnswer_WhenRegistering_ThenOnlyARefusalBeyondTheFormIsLoggedAsAWarning(
+        HttpStatusCode status, bool logged)
+    {
+        // Given
+        _handler.Respond = (_, _) => Task.FromResult(Json(status, new { data = (object?)null, messages = Array.Empty<string>(), errors = new[] { "Some refusal." }, success = false }));
+
+        // When
+        await Client().RegisterAsync("ada@example.com", "Ada Lovelace", "a-long-password", "ABCD-EFGH-JKLM-NPQR",
+            Token);
+
+        // Then
+        var warnings = _logger.Entries.Where(entry => entry.Level == LogLevel.Warning).Select(entry => entry.Message);
+        if (logged)
+        {
+            Assert.Contains(warnings, message => message.Contains($"HTTP {(int)status}"));
+        }
+        else
+        {
+            Assert.Empty(warnings);
+        }
     }
 
     [UnitFact]

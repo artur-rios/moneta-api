@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Creating an account from an invitation (`POST /api/invitations/{token}/account`) now has a budget per invitation
+  (IR-10, the same as the customer area's per-email budget): past it, `429` "Too many attempts with this invitation.
+  Try again later." with `Retry-After`, before Heimdall is asked for a code. Every attempt spends a code from Moneta's
+  one application budget in Heimdall, so one link's holder could otherwise make account creation unavailable for
+  every invitee.
+- A registration Heimdall refuses for a reason other than the form (`400`) or an existing account (`409`), such as a
+  scope out of plan, is now logged as a warning with its HTTP status, instead of only answering `503`.
+
 ### Added
 
 - Creating an account from an invitation (FR-AU-14, moneta-docs#96): `POST /api/invitations/{token}/account` with

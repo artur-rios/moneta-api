@@ -1,3 +1,4 @@
+using System.Globalization;
 using ArturRios.Mediator.Command;
 using ArturRios.Mediator.Query;
 using ArturRios.Moneta.Command.Input;
@@ -5,6 +6,7 @@ using ArturRios.Moneta.Command.Output;
 using ArturRios.Moneta.Query.Input;
 using ArturRios.Moneta.Query.Output;
 using ArturRios.Moneta.Shared.Messages;
+using ArturRios.Moneta.Shared.RateLimiting;
 using ArturRios.Moneta.WebApi.RateLimiting;
 using ArturRios.Moneta.WebApi.Security;
 using ArturRios.Output;
@@ -68,7 +70,8 @@ public class InvitationsController(CommandMediator commandMediator, QueryMediato
     ///     answers as <c>POST /api/auth/sign-in</c> does, a two-step challenge included. The invitation stays open, to be
     ///     accepted next. 400 with Heimdall's messages for a name or password it refuses; 404 for a link no invitation
     ///     has; 409 when it was used, revoked or has expired, when the address already has an account ("Sign in
-    ///     instead."), or when Heimdall no longer accepts the invitation; 503 when Heimdall cannot register anyone now.
+    ///     instead."), or when Heimdall no longer accepts the invitation; 429 with <c>Retry-After</c> when the caller's
+    ///     address or the invitation tried too often; 503 when Heimdall cannot register anyone now.
     /// </summary>
     [HttpPost("{token}/account")]
     [AllowAnonymous]
@@ -78,14 +81,23 @@ public class InvitationsController(CommandMediator commandMediator, QueryMediato
     [ProducesResponseType<DataOutput<SignInCommandOutput>>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<DataOutput<SignInCommandOutput>>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<DataOutput<SignInCommandOutput>>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<DataOutput<SignInCommandOutput>>(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType<DataOutput<SignInCommandOutput>>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<DataOutput<SignInCommandOutput?>>> CreateAccount(string token,
-        [FromBody] CreateInvitationAccountCommand command)
+        [FromBody] CreateInvitationAccountCommand command, [FromServices] ITargetRateLimiter limiter)
     {
         command.Token = token;
 
-        return (await commandMediator.ExecuteCommandAsync<CreateInvitationAccountCommand, SignInCommandOutput>(command))
-            .ToActionResult(statusMap: InvitationAccountMessageMap.StatusCodes);
+        var output =
+            await commandMediator.ExecuteCommandAsync<CreateInvitationAccountCommand, SignInCommandOutput>(command);
+
+        if (output.Errors.Contains(InvitationAccountMessages.TooManyAttempts))
+        {
+            Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(limiter.Window.TotalSeconds))
+                .ToString(CultureInfo.InvariantCulture);
+        }
+
+        return output.ToActionResult(statusMap: InvitationAccountMessageMap.StatusCodes);
     }
 
     /// <summary>The bearer token the request was authenticated with.</summary>

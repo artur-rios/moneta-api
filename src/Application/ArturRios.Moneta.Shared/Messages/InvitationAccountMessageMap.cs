@@ -22,6 +22,7 @@ public static class InvitationAccountMessageMap
         map[InvitationAccountMessages.AlreadyHasAccount] = HttpStatusCodes.Conflict;
         map[InvitationAccountMessages.CodeNotAccepted] = HttpStatusCodes.Conflict;
         map[InvitationAccountMessages.AddressNotAccepted] = HttpStatusCodes.BadRequest;
+        map[InvitationAccountMessages.TooManyAttempts] = HttpStatusCodes.TooManyRequests;
 
         return map;
     }
