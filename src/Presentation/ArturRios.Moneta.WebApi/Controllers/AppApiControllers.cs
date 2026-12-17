@@ -41,8 +41,24 @@ public class AppProductsController(QueryMediator queryMediator) : Controller
 /// <summary>Checkouts, opened by the seller's apps (UC-19) and canceled by them (UC-25).</summary>
 [Route("api/v1/checkouts")]
 [RoleRequirement((int)CallerKind.App)]
-public class AppCheckoutsController(CommandMediator commandMediator) : Controller
+public class AppCheckoutsController(CommandMediator commandMediator, QueryMediator queryMediator) : Controller
 {
+    /// <summary>
+    ///     A checkout of the key's seller (FR-CK-21), in the view opening it answers with; an Open or Failed checkout past
+    ///     its expiry reads as Expired. 404 for any other.
+    /// </summary>
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<AppCheckoutView>>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DataOutput<AppCheckoutView?>>> Get(Guid id) =>
+        (await queryMediator.ExecuteQueryAsync<GetAppCheckoutQuery, AppCheckoutQueryOutput>(
+            new GetAppCheckoutQuery { IntegrationId = HttpContext.GetUser<MonetaCaller>()!.Id, CheckoutId = id },
+            HttpContext.RequestAborted))
+        .Select(output => output.Checkout)
+        .ToActionResult(statusMap: CheckoutMessageMap.StatusCodes);
+
     /// <summary>
     ///     Opens a checkout for one price: 201 with the checkout and the address of its page, to send the customer to.
     ///     400 names each invalid field or the coupon's reason; 404 for a price or customer of no checkout's seller; 409

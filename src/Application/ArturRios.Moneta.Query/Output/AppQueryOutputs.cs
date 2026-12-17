@@ -16,6 +16,11 @@ public class AppSubscriptionQueryOutput : QueryOutput
     public AppSubscriptionView Subscription { get; init; } = null!;
 }
 
+public class AppCheckoutQueryOutput : QueryOutput
+{
+    public AppCheckoutView Checkout { get; init; } = null!;
+}
+
 /// <summary>What the checkout page shows.</summary>
 public class CheckoutPageQueryOutput : QueryOutput
 {
