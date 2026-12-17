@@ -32,6 +32,19 @@ public static class CommandRegistration
         services.AddScoped<IValidator<GoogleSignInCommand>, GoogleSignInCommandValidator>();
         services.AddScoped<ICommandHandlerAsync<GoogleSignInCommand, SignInCommandOutput>, GoogleSignInCommandHandler>();
 
+        // FR-AU-15, FR-AU-16: password recovery (UC-45).
+        services.AddScoped<IValidator<RequestPasswordRecoveryCommand>, RequestPasswordRecoveryCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<RequestPasswordRecoveryCommand, PasswordCommandOutput>,
+            RequestPasswordRecoveryCommandHandler>();
+        services.AddScoped<IValidator<ResetPasswordCommand>, ResetPasswordCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<ResetPasswordCommand, PasswordCommandOutput>,
+            ResetPasswordCommandHandler>();
+
+        // FR-AU-14: an account from an invitation.
+        services.AddScoped<IValidator<CreateInvitationAccountCommand>, CreateInvitationAccountCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<CreateInvitationAccountCommand, SignInCommandOutput>,
+            CreateInvitationAccountCommandHandler>();
+
         // UC-01.
         services.AddScoped<IValidator<InviteSellerCommand>, InviteSellerCommandValidator>();
         services.AddScoped<ICommandHandlerAsync<InviteSellerCommand, SellerInvitationCommandOutput>,

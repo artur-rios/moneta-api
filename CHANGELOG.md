@@ -6,6 +6,33 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Creating an account from an invitation (FR-AU-14, moneta-docs#96): `POST /api/invitations/{token}/account` with
+  `name` and `password`, anonymous and limited per address. For the invitation's address it asks Heimdall for a
+  registration code delivered to Moneta, registers the address in Moneta's scope with it at once, and signs the
+  person in, answering as `POST /api/auth/sign-in` does. `409` "This address already has an account. Sign in
+  instead." or "This invitation can no longer create an account. Ask for a new one."; `400` with Heimdall's own
+  messages for a name or password it refuses; `503` when Heimdall cannot register anyone. The code and the password
+  are kept nowhere. The invitation stays open, to be accepted next.
+- Password recovery (FR-AU-15, FR-AU-16, UC-45): `POST /api/auth/password-recovery` (`202` with the same message
+  for every address) and `POST /api/auth/password-reset` (`400` with Heimdall's message for a bad token or
+  password), both anonymous and limited per address.
+
+### Changed
+
+- Inviting a seller or a member no longer asks Heimdall anything (FR-PL-02 withdrawn): the invitee gets one email,
+  Moneta's, whose one link opens the invitation's page, where they create their account or sign in. New invitations
+  record `heimdallResult` `NotAsked`; a Heimdall refusal or outage no longer stops an invitation.
+
+### Upgrading
+
+- Needs heimdall-api 8.5.0 (caller delivery, a scope's sender) and Hermes 1.2.0 for account creation. In each
+  environment a Heimdall System Admin sets Moneta's scope sender (`Moneta`, at the address listed for Heimdall's
+  client in Hermes' `SENDERS`) and its password-reset link `https://<moneta-ui host>/reset-password`, and clears its
+  registration-invitation link (README, Heimdall's Moneta scope). Deploy with the moneta-ui release that has the
+  account form and the password pages.
+
 ## [0.1.0] - 2026-12-16
 
 ### Added

@@ -17,10 +17,4 @@ public static class MemberInvitationMessages
     public const string AlreadyAccepted = SellerInvitationMessages.AlreadyAccepted;
     public const string AlreadyRevoked = SellerInvitationMessages.AlreadyRevoked;
     public const string AlreadyExpired = SellerInvitationMessages.AlreadyExpired;
-
-    public const string HeimdallUnavailable = SellerInvitationMessages.HeimdallUnavailable;
-
-    /// <summary>Only Moneta's operator can fix this, in Heimdall; the Owner is told so.</summary>
-    public const string HeimdallRefused =
-        "Heimdall refused the invitation, so it was not sent. Ask Moneta's operator to allow Moneta's invitations in Heimdall.";
 }

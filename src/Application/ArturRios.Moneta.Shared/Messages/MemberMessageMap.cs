@@ -25,8 +25,6 @@ public static class MemberMessageMap
             [MemberInvitationMessages.NotFound] = HttpStatusCodes.NotFound,
             [MemberInvitationMessages.AlreadyAccepted] = HttpStatusCodes.Conflict,
             [MemberInvitationMessages.AlreadyRevoked] = HttpStatusCodes.Conflict,
-            [MemberInvitationMessages.AlreadyExpired] = HttpStatusCodes.Conflict,
-            [MemberInvitationMessages.HeimdallUnavailable] = HttpStatusCodes.ServiceUnavailable,
-            [MemberInvitationMessages.HeimdallRefused] = HttpStatusCodes.ServiceUnavailable
+            [MemberInvitationMessages.AlreadyExpired] = HttpStatusCodes.Conflict
         });
 }

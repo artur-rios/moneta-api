@@ -27,4 +27,11 @@ public static class AuthMessages
         "Your account's data processing is restricted, so Moneta cannot be used. Manage your account in Heimdall.";
     public const string TooManyAttempts = "Too many sign-in attempts. Try again later.";
     public const string SignInUnavailable = "Sign-in is unavailable right now. Try again later.";
+
+    // FR-AU-15, FR-AU-16: password recovery (UC-45).
+    public const string PasswordRecoveryRequested =
+        "If the address has an account, a link to reset its password is on its way.";
+    public const string PasswordReset = "Your password is set. Sign in with it.";
+    public const string ResetTokenRequired = "The reset link's token is required.";
+    public const string PasswordRecoveryUnavailable = "Password recovery is unavailable right now. Try again later.";
 }

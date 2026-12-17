@@ -63,6 +63,31 @@ public class InvitationsController(CommandMediator commandMediator, QueryMediato
             command)).ToActionResult(statusMap: InvitationMessageMap.StatusCodes);
     }
 
+    /// <summary>
+    ///     Creates the invitee's account in Moneta's scope, for the invitation's address, and signs them in (FR-AU-14):
+    ///     answers as <c>POST /api/auth/sign-in</c> does, a two-step challenge included. The invitation stays open, to be
+    ///     accepted next. 400 with Heimdall's messages for a name or password it refuses; 404 for a link no invitation
+    ///     has; 409 when it was used, revoked or has expired, when the address already has an account ("Sign in
+    ///     instead."), or when Heimdall no longer accepts the invitation; 503 when Heimdall cannot register anyone now.
+    /// </summary>
+    [HttpPost("{token}/account")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitingConfiguration.AnonymousAddressPolicy)]
+    [ProducesResponseType<DataOutput<SignInCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<SignInCommandOutput>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<SignInCommandOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<SignInCommandOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<SignInCommandOutput>>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<DataOutput<SignInCommandOutput>>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<DataOutput<SignInCommandOutput?>>> CreateAccount(string token,
+        [FromBody] CreateInvitationAccountCommand command)
+    {
+        command.Token = token;
+
+        return (await commandMediator.ExecuteCommandAsync<CreateInvitationAccountCommand, SignInCommandOutput>(command))
+            .ToActionResult(statusMap: InvitationAccountMessageMap.StatusCodes);
+    }
+
     /// <summary>The bearer token the request was authenticated with.</summary>
     internal static string BearerToken(HttpRequest request)
     {

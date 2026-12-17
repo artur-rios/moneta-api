@@ -3,7 +3,7 @@ using ArturRios.Moneta.Shared.Identity;
 namespace ArturRios.Moneta.Infrastructure.Heimdall;
 
 /// <summary>
-///     Moneta's application token, kept between Heimdall calls (FR-PL-02): Heimdall issues one for ten minutes, and
+///     Moneta's application token, kept between Heimdall calls (FR-AU-14): Heimdall issues one for ten minutes, and
 ///     issuing one per invitation would spend its rate limit on tokens. One token is shared by every request, renewed a
 ///     minute before it expires, and dropped when Heimdall stops accepting it.
 /// </summary>
@@ -67,7 +67,7 @@ public sealed class HeimdallApplicationTokens(TimeProvider clock)
 }
 
 /// <summary>An application token Heimdall issued, or why it issued none.</summary>
-public sealed record IssuedApplicationToken(string? Value, DateTimeOffset ExpiresAt, RegistrationInvitationOutcome Failure)
+public sealed record IssuedApplicationToken(string? Value, DateTimeOffset ExpiresAt, InvitationCodeOutcome Failure)
 {
-    public static IssuedApplicationToken Failed(RegistrationInvitationOutcome failure) => new(null, default, failure);
+    public static IssuedApplicationToken Failed(InvitationCodeOutcome failure) => new(null, default, failure);
 }

@@ -21,7 +21,6 @@ public class MemberInvitationCommandHandlerTests
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero));
     private readonly AsyncFakeRepository<MemberInvitation, long> _invitations = new();
     private readonly AsyncFakeRepository<Member, long> _members = new();
-    private readonly Mock<IHeimdallClient> _heimdall = new();
     private readonly Mock<IEmailOutbox> _outbox = new();
     private readonly Mock<IUiLinks> _links = new();
     private readonly List<EmailMessage> _queued = [];
@@ -30,7 +29,6 @@ public class MemberInvitationCommandHandlerTests
 
     public MemberInvitationCommandHandlerTests()
     {
-        HeimdallAnswers(RegistrationInvitationOutcome.Sent);
         _links.Setup(links => links.Invitation(It.IsAny<string>()))
             .Returns((string token) => new Uri($"https://moneta.test/invitations/{token}"));
         _outbox.Setup(outbox => outbox.Queue(It.IsAny<EmailMessage>())).Returns((EmailMessage message) =>
@@ -46,13 +44,9 @@ public class MemberInvitationCommandHandlerTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private InviteMemberCommandHandler Invite() => new(_invitations, _members, new SellerAccess(_members, new AsyncFakeRepository<FormerMember, long>()),
-        _heimdall.Object, _outbox.Object, _links.Object, new InviteMemberCommandValidator(), _clock);
+        _outbox.Object, _links.Object, new InviteMemberCommandValidator(), _clock);
 
     private RevokeMemberInvitationCommandHandler Revoke() => new(_invitations, new SellerAccess(_members, new AsyncFakeRepository<FormerMember, long>()), _clock);
-
-    private void HeimdallAnswers(RegistrationInvitationOutcome outcome) =>
-        _heimdall.Setup(heimdall => heimdall.SendRegistrationInvitationAsync(It.IsAny<string>(), It.IsAny<TimeSpan>(),
-            It.IsAny<CancellationToken>())).ReturnsAsync(outcome);
 
     private InviteMemberCommand Command(string email, string? role = "Admin", Guid? caller = null) => new()
     {
@@ -96,8 +90,6 @@ public class MemberInvitationCommandHandlerTests
         Assert.Equal(_clock.GetUtcNow().AddDays(7), invitation.ExpiresAt);
         Assert.Equal(invitation.PublicId, result.Data!.Id);
         Assert.Equal(MemberRole.Viewer, result.Data.Role);
-        _heimdall.Verify(heimdall => heimdall.SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7),
-            It.IsAny<CancellationToken>()));
         var email = Assert.Single(_queued);
         Assert.Equal("ada@example.com", email.To);
         Assert.Contains("Alpha", email.Body);
@@ -119,7 +111,7 @@ public class MemberInvitationCommandHandlerTests
     [UnitTheory]
     [InlineData(MemberRole.Admin)]
     [InlineData(MemberRole.Viewer)]
-    public async Task GivenAnAdminOrViewer_WhenTheyInvite_ThenTheirRoleForbidsItAndHeimdallIsNotAsked(MemberRole role)
+    public async Task GivenAnAdminOrViewer_WhenTheyInvite_ThenTheirRoleForbidsIt(MemberRole role)
     {
         // Given
         var caller = await MemberAsync(role);
@@ -130,7 +122,6 @@ public class MemberInvitationCommandHandlerTests
         // Then
         Assert.Equal([SellerAccessMessages.RoleForbids], result.Errors);
         Assert.Empty(_invitations.Query());
-        _heimdall.VerifyNoOtherCalls();
     }
 
     [UnitFact]
@@ -172,7 +163,6 @@ public class MemberInvitationCommandHandlerTests
         // Then
         Assert.Equal([message], result.Errors);
         Assert.Empty(_invitations.Query());
-        _heimdall.VerifyNoOtherCalls();
     }
 
     [UnitFact]
@@ -186,7 +176,6 @@ public class MemberInvitationCommandHandlerTests
 
         // Then
         Assert.Equal([MemberInvitationMessages.AlreadyMember], result.Errors);
-        _heimdall.VerifyNoOtherCalls();
     }
 
     [UnitFact]
@@ -233,37 +222,19 @@ public class MemberInvitationCommandHandlerTests
     }
 
     [UnitFact]
-    public async Task GivenAnAddressAlreadyRegistered_WhenInvited_ThenItIsRecordedAndTheEmailSaysToSignIn()
-    {
-        // Given
-        HeimdallAnswers(RegistrationInvitationOutcome.AlreadyRegistered);
+    public void GivenANewMemberInvitation_WhenInviting_ThenHeimdallIsNotCalled() =>
+        Assert.DoesNotContain(typeof(InviteMemberCommandHandler).GetConstructors().Single().GetParameters(),
+            parameter => parameter.ParameterType == typeof(IHeimdallClient));
 
+    [UnitFact]
+    public async Task GivenANewMemberInvitation_WhenInviting_ThenItRecordsNotAsked()
+    {
         // When
         var result = await Invite().HandleAsync(Command("ada@example.com"), Token);
 
         // Then
-        Assert.True(result.Success);
-        Assert.Equal(HeimdallInvitationResult.AlreadyRegistered, result.Data!.HeimdallResult);
-        Assert.Contains("You already have an account", Assert.Single(_queued).Body);
-    }
-
-    [UnitTheory]
-    [InlineData(RegistrationInvitationOutcome.Unavailable, MemberInvitationMessages.HeimdallUnavailable)]
-    [InlineData(RegistrationInvitationOutcome.Refused, MemberInvitationMessages.HeimdallRefused)]
-    [InlineData(RegistrationInvitationOutcome.InvalidAddress, MemberInvitationMessages.EmailInvalid)]
-    public async Task GivenHeimdallNotSending_WhenInvited_ThenNothingIsRecordedOrEmailed(
-        RegistrationInvitationOutcome outcome, string message)
-    {
-        // Given
-        HeimdallAnswers(outcome);
-
-        // When
-        var result = await Invite().HandleAsync(Command("ada@example.com"), Token);
-
-        // Then
-        Assert.Equal([message], result.Errors);
-        Assert.Empty(_invitations.Query());
-        Assert.Empty(_queued);
+        Assert.Equal(HeimdallInvitationResult.NotAsked, Assert.Single(_invitations.Query()).HeimdallResult);
+        Assert.Equal(HeimdallInvitationResult.NotAsked, result.Data!.HeimdallResult);
     }
 
     [UnitFact]

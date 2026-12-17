@@ -32,3 +32,6 @@ public class SignInCommandOutput : CommandOutput
 
 /// <summary>A resent two-factor code: nothing to read beyond the message.</summary>
 public class ResendTwoFactorCodeCommandOutput : CommandOutput;
+
+/// <summary>A password recovery requested, or a password reset: nothing to read beyond the message.</summary>
+public class PasswordCommandOutput : CommandOutput;
