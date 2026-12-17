@@ -95,7 +95,7 @@ public sealed class HeimdallClient(
     public Task<ServiceResult<HeimdallAnswer<object>>> ResetPasswordAsync(string token, string password,
         CancellationToken cancellationToken) =>
         _sender.SendAsync<HeimdallAnswer<object>>(HttpMethod.Post, "api/auth/password-reset",
-            new { token, password }, "password reset", cancellationToken);
+            new { token, newPassword = password }, "password reset", cancellationToken);
 
     public async Task<InvitationCodeResult> RequestInvitationCodeAsync(string email,
         CancellationToken cancellationToken)
