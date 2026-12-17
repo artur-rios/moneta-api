@@ -18,6 +18,15 @@ public class GetAppSubscriptionQuery : BaseQuery
     public Guid SubscriptionId { get; set; }
 }
 
+/// <summary><c>GET /api/v1/checkouts/{id}</c> (§5.9, FR-CK-21).</summary>
+public class GetAppCheckoutQuery : BaseQuery
+{
+    /// <summary>The integration of the request's API key.</summary>
+    public Guid IntegrationId { get; set; }
+
+    public Guid CheckoutId { get; set; }
+}
+
 /// <summary><c>GET /api/checkouts/{id}</c>: the checkout page (UC-20 step 1, FR-CK-06).</summary>
 public class GetCheckoutPageQuery : BaseQuery
 {

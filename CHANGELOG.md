@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-17
+
+### Fixed
+
+- Apps can read a checkout (`GET /api/v1/checkouts/{id}`, FR-CK-21), as the App API specifies: the route was
+  missing, so every read answered `404`, and `ArturRios.Billing.Moneta` could neither read a checkout's state nor
+  cancel one, since it reads the checkout before canceling it. An Open or Failed checkout past its expiry reads as
+  `Expired`; another seller's checkout answers `404`.
+
 ## [0.2.2] - 2026-12-17
 
 ### Fixed

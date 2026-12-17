@@ -5,6 +5,7 @@ using ArturRios.Moneta.Query.Input;
 using ArturRios.Moneta.Query.Output;
 using ArturRios.Moneta.Shared.Apps;
 using ArturRios.Moneta.Shared.Checkouts;
+using ArturRios.Moneta.Shared.Links;
 using ArturRios.Moneta.Shared.Messages;
 using ArturRios.Output;
 using Microsoft.EntityFrameworkCore;
@@ -87,6 +88,42 @@ public class GetAppSubscriptionQueryHandler(
             ? output.WithError(AppSubscriptionMessages.NotFound)
             : output.WithData(new AppSubscriptionQueryOutput { Subscription = AppSubscriptionView.From(subscription) })
                 .WithMessage(AppSubscriptionMessages.Retrieved);
+    }
+}
+
+/// <summary>
+///     The App API's checkout read (§5.9, FR-CK-21): the app reads a checkout of its seller, in the view opening and
+///     canceling it answer with, its state as the customer sees it now (an Open or Failed checkout past its expiry is
+///     Expired); another seller's is answered as if it did not exist (FR-AU-07).
+/// </summary>
+public class GetAppCheckoutQueryHandler(AppAccess access, CheckoutPages pages, IUiLinks links)
+    : IQueryHandlerAsync<GetAppCheckoutQuery, AppCheckoutQueryOutput>
+{
+    public async Task<DataOutput<AppCheckoutQueryOutput?>> HandleAsync(GetAppCheckoutQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<AppCheckoutQueryOutput?>.New;
+        var allowed = await access.CheckAsync(query.IntegrationId, cancellationToken);
+
+        if (!allowed.Allowed)
+        {
+            return output.WithErrors(allowed.Errors);
+        }
+
+        var sellerId = allowed.Integration!.Seller.PublicId;
+        var checkout = await pages.FindAsync(x => x.PublicId == query.CheckoutId && x.Seller.PublicId == sellerId,
+            cancellationToken);
+
+        return checkout is null
+            ? output.WithError(CheckoutMessages.CheckoutNotFound)
+            : output.WithData(new AppCheckoutQueryOutput
+            {
+                Checkout = AppCheckoutView.From(checkout, links.Checkout(checkout.PublicId)) with
+                {
+                    State = checkout.StateAt(pages.Now)
+                }
+            })
+                .WithMessage(CheckoutMessages.CheckoutRetrieved);
     }
 }
 

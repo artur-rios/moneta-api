@@ -15,7 +15,7 @@
 
 checks:
   test:                                  # helper tests, restore, vulnerability scan, format, build, migrations, tests, coverage (ci/test.sh)
-    image: mcr.microsoft.com/dotnet/sdk:10.0.404@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d
+    image: mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:e180aaae898a345ae78ff75c972c67f5ab4ea94c20587f57f0ac11aa8a04b08a
     run: ci/test.sh
     docker: true                         # the functional suite starts PostgreSQL through Testcontainers
     credentials:
@@ -41,7 +41,7 @@ checks:
       - "src/Directory.Build.props"
       - "src/**/*.csproj"
   check:                                 # the committed OpenAPI document is current (ci/check.sh, scripts/openapi.py --check)
-    image: mcr.microsoft.com/dotnet/sdk:10.0.404@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d
+    image: mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:e180aaae898a345ae78ff75c972c67f5ab4ea94c20587f57f0ac11aa8a04b08a
     run: ci/check.sh
 
 # What moneta-docs shows of this repository (IR-20). On a push to main whose checks passed, the pipeline copies the

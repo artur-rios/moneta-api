@@ -4,6 +4,9 @@ namespace ArturRios.Moneta.Shared.Messages;
 public static class CheckoutMessages
 {
     public const string ProductsRetrieved = "Products retrieved.";
+
+    /// <summary><c>GET /api/v1/checkouts/{id}</c> (§5.9, FR-CK-21).</summary>
+    public const string CheckoutRetrieved = "Checkout retrieved.";
     public const string Opened = "Checkout opened.";
     public const string Canceled = "Checkout canceled.";
 
@@ -64,6 +67,7 @@ public static class CheckoutMessageMap
         [CheckoutMessages.Opened] = 201,
         [CheckoutMessages.Canceled] = 200,
         [CheckoutMessages.CheckoutNotFound] = 404,
+        [CheckoutMessages.CheckoutRetrieved] = 200,
         [CheckoutMessages.NotOpen] = 409,
         [CheckoutMessages.ChangedMeanwhile] = 409,
         [CheckoutMessages.PriceNotFound] = 404,
