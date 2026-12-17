@@ -8,6 +8,7 @@ using ArturRios.Moneta.Domain.Enums;
 using ArturRios.Moneta.Shared.Identity;
 using ArturRios.Moneta.Shared.Messages;
 using ArturRios.Moneta.Shared.Outbound;
+using ArturRios.Moneta.Shared.RateLimiting;
 using ArturRios.Util.Test.Attributes;
 using ArturRios.Util.Test.Mock;
 using Microsoft.Extensions.Time.Testing;
@@ -27,6 +28,7 @@ public class CreateInvitationAccountCommandHandlerTests
     private readonly AsyncFakeRepository<Member, long> _members = new();
     private readonly Mock<IHeimdallClient> _heimdall = new();
     private readonly Mock<IHeimdallTokenReader> _reader = new();
+    private readonly FakeLimiter _limiter = new();
 
     public CreateInvitationAccountCommandHandlerTests()
     {
@@ -46,7 +48,7 @@ public class CreateInvitationAccountCommandHandlerTests
 
     private CreateInvitationAccountCommandHandler Handler() => new(_sellerInvitations, _memberInvitations,
         _heimdall.Object, _reader.Object, new MemberProfiles(_members, _heimdall.Object),
-        new CreateInvitationAccountCommandValidator(), _clock);
+        new CreateInvitationAccountCommandValidator(), _limiter, _clock);
 
     private static ServiceResult<HeimdallAnswer<object>> Answer(int status, string[] messages,
         string[]? errors = null) =>
@@ -144,6 +146,36 @@ public class CreateInvitationAccountCommandHandlerTests
         // Then
         Assert.Equal([SellerInvitationMessages.AlreadyExpired], result.Errors);
         _heimdall.VerifyNoOtherCalls();
+    }
+
+    [UnitFact]
+    public async Task GivenTheInvitationsAttemptsSpent_WhenCreatingTheAccount_ThenAnswers429AndHeimdallIsNotAsked()
+    {
+        // Given
+        var (token, _) = await SellerInvitationAsync();
+        _limiter.Spent = true;
+
+        // When
+        var result = await Handler().HandleAsync(Command(token), Token);
+
+        // Then
+        Assert.Equal([InvitationAccountMessages.TooManyAttempts], result.Errors);
+        _heimdall.VerifyNoOtherCalls();
+    }
+
+    [UnitFact]
+    public async Task GivenAnAttempt_WhenCreatingTheAccount_ThenItSpendsTheInvitationsBudgetOnlyAfterTheLinkAndFields()
+    {
+        // Given
+        var (token, _) = await SellerInvitationAsync();
+
+        // When
+        await Handler().HandleAsync(new CreateInvitationAccountCommand { Token = token, Name = " " }, Token);
+        await Handler().HandleAsync(Command("unknown-token"), Token);
+        await Handler().HandleAsync(Command(token), Token);
+
+        // Then
+        Assert.Equal([(CreateInvitationAccountCommandHandler.RateLimitScope, token)], _limiter.Acquired);
     }
 
     [UnitFact]
@@ -315,4 +347,20 @@ public class CreateInvitationAccountCommandHandlerTests
     [UnitFact]
     public void GivenTheCommand_WhenPrinted_ThenThePasswordIsNotShown() =>
         Assert.DoesNotContain("a-long-password", Command(InvitationTokens.New()).ToString());
+
+    private sealed class FakeLimiter : ITargetRateLimiter
+    {
+        public List<(string Scope, string Target)> Acquired { get; } = [];
+
+        public bool Spent { get; set; }
+
+        public TimeSpan Window => TimeSpan.FromMinutes(5);
+
+        public bool TryAcquire(string scope, string target)
+        {
+            Acquired.Add((scope, target));
+
+            return !Spent;
+        }
+    }
 }
