@@ -46,6 +46,54 @@ public interface IHeimdallClient
     /// </summary>
     Task<RegistrationInvitationOutcome> SendRegistrationInvitationAsync(string email, TimeSpan lifetime,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    ///     Asks Heimdall, with Moneta's application token, for a one-hour registration code for <paramref name="email" />
+    ///     in Moneta's scope, delivered to Moneta instead of mailed (FR-AU-14). The code is for one request: spend it at
+    ///     once with <see cref="RegisterAsync" />, and never store or log it.
+    /// </summary>
+    Task<InvitationCodeResult> RequestInvitationCodeAsync(string email, CancellationToken cancellationToken);
+
+    /// <summary>Heimdall's <c>POST /api/auth/register</c> in Moneta's scope, with a code from <see cref="RequestInvitationCodeAsync" />.</summary>
+    Task<ServiceResult<HeimdallAnswer<object>>> RegisterAsync(string email, string name, string password,
+        string invitationCode, CancellationToken cancellationToken);
+
+    /// <summary>Heimdall's <c>POST /api/auth/password-recovery</c> in Moneta's scope (FR-AU-15).</summary>
+    Task<ServiceResult<HeimdallAnswer<object>>> RequestPasswordRecoveryAsync(string email,
+        CancellationToken cancellationToken);
+
+    /// <summary>Heimdall's <c>POST /api/auth/password-reset</c> (FR-AU-16).</summary>
+    Task<ServiceResult<HeimdallAnswer<object>>> ResetPasswordAsync(string token, string password,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>A registration code Heimdall gave Moneta, or why it gave none. <see cref="Code" /> only with <see cref="InvitationCodeOutcome.Issued" />.</summary>
+public sealed record InvitationCodeResult(InvitationCodeOutcome Outcome, string? Code)
+{
+    /// <summary>The code is a secret: it never appears in a log line or an exception message through this record.</summary>
+    public override string ToString() => $"InvitationCodeResult {{ Outcome = {Outcome} }}";
+}
+
+/// <summary>What became of a request for a registration code.</summary>
+public enum InvitationCodeOutcome
+{
+    /// <summary>Heimdall gave the code.</summary>
+    Issued,
+
+    /// <summary>The address already has an account in Moneta's scope.</summary>
+    AlreadyRegistered,
+
+    /// <summary>Heimdall does not take the address for one.</summary>
+    InvalidAddress,
+
+    /// <summary>
+    ///     Heimdall answered, and refused: Moneta's application may not send invitations, its credentials were not
+    ///     accepted, or the scope does not take invitations. Only Heimdall's configuration fixes it.
+    /// </summary>
+    Refused,
+
+    /// <summary>Heimdall could not be reached, failed, asked to wait, or answered without a code.</summary>
+    Unavailable
 }
 
 /// <summary>Heimdall's answer envelope, as its endpoints send it.</summary>
