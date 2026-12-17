@@ -19,11 +19,6 @@ public static class SellerInvitationMessages
     public const string AlreadyRevoked = "This invitation was already revoked.";
     public const string AlreadyExpired = "This invitation has already expired.";
 
-    public const string HeimdallUnavailable = "Heimdall is unavailable, so the invitation was not sent. Try again later.";
-    public const string HeimdallRefused =
-        "Heimdall refused the invitation: allow Moneta's application to send registration invitations in Heimdall, " +
-        "and keep Moneta's scope invite-only.";
-
     /// <summary>Why an invitation in <paramref name="state" /> cannot be used, or null when it can (FR-PL-08).</summary>
     public static string? UnusableBecause(InvitationState state) => state switch
     {

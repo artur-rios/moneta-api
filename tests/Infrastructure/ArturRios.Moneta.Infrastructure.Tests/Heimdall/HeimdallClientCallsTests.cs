@@ -154,32 +154,14 @@ public class HeimdallClientCallsTests
         Assert.Equal(TestSettings.HeimdallScopeId, body.RootElement.GetProperty("scopeId").GetString());
     }
 
-    [UnitTheory]
-    [InlineData("Sent", RegistrationInvitationOutcome.Sent)]
-    [InlineData("CoolingDown", RegistrationInvitationOutcome.Sent)]
-    [InlineData("AlreadyRegistered", RegistrationInvitationOutcome.AlreadyRegistered)]
-    [InlineData("Invalid", RegistrationInvitationOutcome.InvalidAddress)]
-    public async Task GivenHeimdallsOutcome_WhenAnInvitationIsSent_ThenItIsRead(string outcome,
-        RegistrationInvitationOutcome expected)
-    {
-        // Given
-        Answer(() => Outcome(outcome));
-
-        // When
-        var result = await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
-
-        // Then
-        Assert.Equal(expected, result);
-    }
-
     [UnitFact]
-    public async Task GivenAnInvitation_WhenSent_ThenTheApplicationTokenIsIssuedAndSentAsBearer()
+    public async Task GivenAnInvitation_WhenRequested_ThenTheApplicationTokenIsIssuedAndSentAsBearer()
     {
         // Given
-        Answer(() => Outcome("Sent"));
+        Answer(() => Issued("ABCD-EFGH-JKLM-NPQR"));
 
         // When
-        await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+        await Client().RequestInvitationCodeAsync("ada@example.com", Token);
 
         // Then
         Assert.Equal(TokenPath, _handler.Requests[0].RequestUri!.AbsolutePath);
@@ -195,19 +177,19 @@ public class HeimdallClientCallsTests
         Assert.Equal("Bearer app-token-1", invitation.Headers.Authorization!.ToString());
         using var body = JsonDocument.Parse(_handler.Bodies[1]);
         Assert.Equal("ada@example.com", body.RootElement.GetProperty("emails")[0].GetString());
-        Assert.Equal(604800, body.RootElement.GetProperty("lifetimeInSeconds").GetInt32());
+        Assert.Equal(3600, body.RootElement.GetProperty("lifetimeInSeconds").GetInt32());
     }
 
     [UnitFact]
-    public async Task GivenATokenStillValid_WhenASecondInvitationIsSent_ThenTheTokenIsReused()
+    public async Task GivenATokenStillValid_WhenASecondCodeIsRequested_ThenTheTokenIsReused()
     {
         // Given
-        Answer(() => Outcome("Sent"));
-        await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+        Answer(() => Issued("ABCD-EFGH-JKLM-NPQR"));
+        await Client().RequestInvitationCodeAsync("ada@example.com", Token);
         _clock.Advance(TimeSpan.FromMinutes(8));
 
         // When
-        await Client().SendRegistrationInvitationAsync("bob@example.com", TimeSpan.FromDays(7), Token);
+        await Client().RequestInvitationCodeAsync("bob@example.com", Token);
 
         // Then
         Assert.Equal(1, _tokensIssued);
@@ -215,37 +197,37 @@ public class HeimdallClientCallsTests
     }
 
     [UnitFact]
-    public async Task GivenATokenAboutToExpire_WhenAnInvitationIsSent_ThenANewTokenIsIssued()
+    public async Task GivenATokenAboutToExpire_WhenACodeIsRequested_ThenANewTokenIsIssued()
     {
         // Given
-        Answer(() => Outcome("Sent"));
-        await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+        Answer(() => Issued("ABCD-EFGH-JKLM-NPQR"));
+        await Client().RequestInvitationCodeAsync("ada@example.com", Token);
         _clock.Advance(TimeSpan.FromMinutes(9.5));
 
         // When
-        await Client().SendRegistrationInvitationAsync("bob@example.com", TimeSpan.FromDays(7), Token);
+        await Client().RequestInvitationCodeAsync("bob@example.com", Token);
 
         // Then
         Assert.Equal(2, _tokensIssued);
     }
 
     [UnitFact]
-    public async Task GivenACachedTokenHeimdallNoLongerAccepts_WhenAnInvitationIsSent_ThenANewTokenIsIssuedAndItIsRetriedOnce()
+    public async Task GivenACachedTokenHeimdallNoLongerAccepts_WhenACodeIsRequested_ThenANewTokenIsIssuedAndItIsRetriedOnce()
     {
         // Given
         var answers = new Queue<HttpResponseMessage>([
-            Outcome("Sent"),
+            Issued("ABCD-EFGH-JKLM-NPQR"),
             Json(HttpStatusCode.Unauthorized, new { errors = new[] { "The application token was not accepted." } }),
             Outcome("AlreadyRegistered")
         ]);
         Answer(answers.Dequeue);
-        await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+        await Client().RequestInvitationCodeAsync("ada@example.com", Token);
 
         // When
-        var result = await Client().SendRegistrationInvitationAsync("bob@example.com", TimeSpan.FromDays(7), Token);
+        var result = await Client().RequestInvitationCodeAsync("bob@example.com", Token);
 
         // Then
-        Assert.Equal(RegistrationInvitationOutcome.AlreadyRegistered, result);
+        Assert.Equal(new InvitationCodeResult(InvitationCodeOutcome.AlreadyRegistered, null), result);
         Assert.Equal(2, _tokensIssued);
         Assert.Equal("Bearer app-token-2", _handler.Requests[^1].Headers.Authorization!.ToString());
     }
@@ -256,16 +238,16 @@ public class HeimdallClientCallsTests
     [InlineData(HttpStatusCode.NotFound)]
     [InlineData(HttpStatusCode.PaymentRequired)]
     [InlineData(HttpStatusCode.BadRequest)]
-    public async Task GivenHeimdallRefusingTheInvitation_WhenSent_ThenItIsRefused(HttpStatusCode status)
+    public async Task GivenHeimdallRefusingTheInvitation_WhenRequested_ThenItIsRefused(HttpStatusCode status)
     {
         // Given
         Answer(() => Json(status, new { errors = new[] { "No." } }));
 
         // When
-        var result = await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+        var result = await Client().RequestInvitationCodeAsync("ada@example.com", Token);
 
         // Then
-        Assert.Equal(RegistrationInvitationOutcome.Refused, result);
+        Assert.Equal(new InvitationCodeResult(InvitationCodeOutcome.Refused, null), result);
     }
 
     [UnitTheory]
@@ -273,57 +255,57 @@ public class HeimdallClientCallsTests
     [InlineData(HttpStatusCode.ServiceUnavailable)]
     [InlineData(HttpStatusCode.TooManyRequests)]
     [InlineData(HttpStatusCode.Found)]
-    public async Task GivenHeimdallFailingTheInvitation_WhenSent_ThenItIsUnavailable(HttpStatusCode status)
+    public async Task GivenHeimdallFailingTheInvitation_WhenRequested_ThenItIsUnavailable(HttpStatusCode status)
     {
         // Given
         Answer(() => new HttpResponseMessage(status));
 
         // When
-        var result = await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+        var result = await Client().RequestInvitationCodeAsync("ada@example.com", Token);
 
         // Then
-        Assert.Equal(RegistrationInvitationOutcome.Unavailable, result);
+        Assert.Equal(new InvitationCodeResult(InvitationCodeOutcome.Unavailable, null), result);
     }
 
     [UnitFact]
-    public async Task GivenTheApplicationsCredentialsRefused_WhenAnInvitationIsSent_ThenItIsRefusedAndNotSent()
+    public async Task GivenTheApplicationsCredentialsRefused_WhenACodeIsRequested_ThenItIsRefusedAndNotSent()
     {
         // Given
         _handler.Respond = (_, _) => Task.FromResult(Json(HttpStatusCode.Unauthorized,
             new { errors = new[] { "The application credentials were not accepted." } }));
 
         // When
-        var result = await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+        var result = await Client().RequestInvitationCodeAsync("ada@example.com", Token);
 
         // Then
-        Assert.Equal(RegistrationInvitationOutcome.Refused, result);
+        Assert.Equal(new InvitationCodeResult(InvitationCodeOutcome.Refused, null), result);
         Assert.Single(_handler.Requests);
     }
 
     [UnitFact]
-    public async Task GivenHeimdallUnreachable_WhenAnInvitationIsSent_ThenItIsUnavailable()
+    public async Task GivenHeimdallUnreachable_WhenACodeIsRequested_ThenItIsUnavailable()
     {
         // Given
         _handler.Respond = (_, _) => Task.FromException<HttpResponseMessage>(new HttpRequestException());
 
         // When
-        var result = await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+        var result = await Client().RequestInvitationCodeAsync("ada@example.com", Token);
 
         // Then
-        Assert.Equal(RegistrationInvitationOutcome.Unavailable, result);
+        Assert.Equal(new InvitationCodeResult(InvitationCodeOutcome.Unavailable, null), result);
     }
 
     [UnitFact]
-    public async Task GivenAnAnswerWithNoResult_WhenAnInvitationIsSent_ThenItIsUnavailable()
+    public async Task GivenAnAnswerWithNoResult_WhenACodeIsRequested_ThenItIsUnavailable()
     {
         // Given
         Answer(() => Json(HttpStatusCode.OK, Envelope(new { results = Array.Empty<object>() })));
 
         // When
-        var result = await Client().SendRegistrationInvitationAsync("ada@example.com", TimeSpan.FromDays(7), Token);
+        var result = await Client().RequestInvitationCodeAsync("ada@example.com", Token);
 
         // Then
-        Assert.Equal(RegistrationInvitationOutcome.Unavailable, result);
+        Assert.Equal(new InvitationCodeResult(InvitationCodeOutcome.Unavailable, null), result);
     }
 
     private static HttpResponseMessage Issued(string code) => Json(HttpStatusCode.OK,
@@ -406,35 +388,6 @@ public class HeimdallClientCallsTests
         // Then
         Assert.Equal(new InvitationCodeResult(InvitationCodeOutcome.Refused, null), result);
         Assert.Equal(2, _handler.Requests.Count(request => request.RequestUri!.AbsolutePath == InvitationsPath));
-    }
-
-    [UnitTheory]
-    [InlineData(HttpStatusCode.TooManyRequests)]
-    [InlineData(HttpStatusCode.InternalServerError)]
-    public async Task GivenHeimdallFailing_WhenRequestingACode_ThenTheResultIsUnavailable(HttpStatusCode status)
-    {
-        // Given
-        Answer(() => Json(status, Envelope(null)));
-
-        // When
-        var result = await Client().RequestInvitationCodeAsync("ada@example.com", Token);
-
-        // Then
-        Assert.Equal(new InvitationCodeResult(InvitationCodeOutcome.Unavailable, null), result);
-    }
-
-    [UnitFact]
-    public async Task GivenTheApplicationsCredentialsRefused_WhenRequestingACode_ThenTheResultIsRefused()
-    {
-        // Given
-        _handler.Respond = (_, _) => Task.FromResult(Json(HttpStatusCode.Unauthorized, Envelope(null)));
-
-        // When
-        var result = await Client().RequestInvitationCodeAsync("ada@example.com", Token);
-
-        // Then
-        Assert.Equal(new InvitationCodeResult(InvitationCodeOutcome.Refused, null), result);
-        Assert.DoesNotContain(_handler.Requests, request => request.RequestUri!.AbsolutePath == InvitationsPath);
     }
 
     [UnitFact]

@@ -41,13 +41,6 @@ public interface IHeimdallClient
         CancellationToken cancellationToken);
 
     /// <summary>
-    ///     Asks Heimdall to invite <paramref name="email" /> to register in Moneta's scope (FR-PL-02), with Moneta's
-    ///     application token, for <paramref name="lifetime" />.
-    /// </summary>
-    Task<RegistrationInvitationOutcome> SendRegistrationInvitationAsync(string email, TimeSpan lifetime,
-        CancellationToken cancellationToken);
-
-    /// <summary>
     ///     Asks Heimdall, with Moneta's application token, for a one-hour registration code for <paramref name="email" />
     ///     in Moneta's scope, delivered to Moneta instead of mailed (FR-AU-14). The code is for one request: spend it at
     ///     once with <see cref="RegisterAsync" />, and never store or log it.
@@ -110,25 +103,3 @@ public sealed record HeimdallSignIn(
 
 /// <summary>A person's record, as Heimdall shows it to the person: the fields Moneta copies.</summary>
 public sealed record HeimdallPerson(Guid Id, string? Name, string? Email);
-
-/// <summary>What became of a registration invitation sent through Heimdall.</summary>
-public enum RegistrationInvitationOutcome
-{
-    /// <summary>Heimdall emailed the address an invitation code (or did so minutes ago, and is cooling down).</summary>
-    Sent,
-
-    /// <summary>The address already has an account in Moneta's scope.</summary>
-    AlreadyRegistered,
-
-    /// <summary>Heimdall does not take the address for one.</summary>
-    InvalidAddress,
-
-    /// <summary>
-    ///     Heimdall answered, and refused: Moneta's application is not allowed to send invitations, its credentials were
-    ///     not accepted, or the scope does not take invitations. Only Heimdall's configuration fixes it.
-    /// </summary>
-    Refused,
-
-    /// <summary>Heimdall could not be reached, failed, or asked to wait: worth trying again later.</summary>
-    Unavailable
-}

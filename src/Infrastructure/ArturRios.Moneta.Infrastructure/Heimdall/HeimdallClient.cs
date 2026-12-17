@@ -86,20 +86,6 @@ public sealed class HeimdallClient(
         _sender.SendAsync<HeimdallAnswer<object>>(HttpMethod.Post, "api/auth/password-reset",
             new { token, password }, "password reset", cancellationToken);
 
-    public async Task<RegistrationInvitationOutcome> SendRegistrationInvitationAsync(string email, TimeSpan lifetime,
-        CancellationToken cancellationToken)
-    {
-        var (failure, sent) = await InviteAsync(
-            new { emails = new[] { email }, lifetimeInSeconds = (int)lifetime.TotalSeconds }, cancellationToken);
-
-        return failure switch
-        {
-            InvitationCodeOutcome.Refused => RegistrationInvitationOutcome.Refused,
-            not null => RegistrationInvitationOutcome.Unavailable,
-            _ => OutcomeOf(sent!.Outcome)
-        };
-    }
-
     public async Task<InvitationCodeResult> RequestInvitationCodeAsync(string email,
         CancellationToken cancellationToken)
     {
@@ -195,15 +181,6 @@ public sealed class HeimdallClient(
             ? InvitationCodeOutcome.Unavailable
             : InvitationCodeOutcome.Refused);
     }
-
-    // CoolingDown: the address was sent a code minutes ago, which still works.
-    private static RegistrationInvitationOutcome OutcomeOf(string? outcome) => outcome switch
-    {
-        "Sent" or "CoolingDown" => RegistrationInvitationOutcome.Sent,
-        "AlreadyRegistered" => RegistrationInvitationOutcome.AlreadyRegistered,
-        "Invalid" => RegistrationInvitationOutcome.InvalidAddress,
-        _ => RegistrationInvitationOutcome.Unavailable
-    };
 
     private sealed record ApplicationToken(string? Token, DateTimeOffset ExpiresAt);
 

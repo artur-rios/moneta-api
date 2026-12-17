@@ -14621,7 +14621,8 @@
       "HeimdallInvitationResult": {
         "enum": [
           "Sent",
-          "AlreadyRegistered"
+          "AlreadyRegistered",
+          "NotAsked"
         ],
         "type": "string"
       },

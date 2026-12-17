@@ -8,7 +8,6 @@ using ArturRios.Moneta.Domain;
 using ArturRios.Moneta.Domain.Entities;
 using ArturRios.Moneta.Domain.Enums;
 using ArturRios.Moneta.Shared.Email;
-using ArturRios.Moneta.Shared.Identity;
 using ArturRios.Moneta.Shared.Links;
 using ArturRios.Moneta.Shared.Messages;
 using ArturRios.Output;
@@ -18,13 +17,11 @@ using Microsoft.EntityFrameworkCore;
 namespace ArturRios.Moneta.Command.Handlers;
 
 /// <summary>
-///     UC-01: the platform admin invites an address to create a seller. Heimdall is asked first, and nothing is recorded
-///     unless it sent its registration invitation or found the address registered (AF-06); Moneta's own email is then
-///     queued with the invitation, and a Hermes failure leaves both standing (AF-07).
+///     UC-01: the platform admin invites an address to create a seller. Heimdall is not asked (step 6): Moneta's email,
+///     the only one, is queued with the invitation, and a Hermes failure leaves both standing (AF-07).
 /// </summary>
 public class InviteSellerCommandHandler(
     IAsyncRepository<SellerInvitation, long> invitations,
-    IHeimdallClient heimdall,
     IEmailOutbox outbox,
     IUiLinks links,
     IValidator<InviteSellerCommand> validator,
@@ -63,34 +60,14 @@ public class InviteSellerCommandHandler(
             await invitations.UpdateAsync(stale, cancellationToken);
         }
 
-        // Step 6, FR-PL-02; AF-05 carries on, AF-06 records nothing.
-        var result = await heimdall.SendRegistrationInvitationAsync(email, SellerInvitation.Lifetime, cancellationToken);
-
-        HeimdallInvitationResult heimdallResult;
-
-        switch (result)
-        {
-            case RegistrationInvitationOutcome.Sent:
-                heimdallResult = HeimdallInvitationResult.Sent;
-                break;
-            case RegistrationInvitationOutcome.AlreadyRegistered:
-                heimdallResult = HeimdallInvitationResult.AlreadyRegistered;
-                break;
-            case RegistrationInvitationOutcome.InvalidAddress:
-                return output.WithError(SellerInvitationMessages.EmailInvalid);
-            case RegistrationInvitationOutcome.Refused:
-                return output.WithError(SellerInvitationMessages.HeimdallRefused);
-            default:
-                return output.WithError(SellerInvitationMessages.HeimdallUnavailable);
-        }
-
         // Step 5: the single-use token; only its hash is kept.
         var token = InvitationTokens.New();
-        var invitation = SellerInvitation.Create(email, InvitationTokens.Hash(token), heimdallResult, command.ActingIdentityId, now);
+        var invitation = SellerInvitation.Create(email, InvitationTokens.Hash(token), HeimdallInvitationResult.NotAsked,
+            command.ActingIdentityId, now);
 
         // Step 7, FR-PL-03: the email is saved with the invitation, then tried.
         invitation.OutgoingEmail = outbox.Queue(
-            SellerInvitationEmail.Compose(email, links.Invitation(token), heimdallResult, invitation.ExpiresAt));
+            SellerInvitationEmail.Compose(email, links.Invitation(token), invitation.ExpiresAt));
 
         var created = await invitations.CreateAsync(invitation, cancellationToken);
 

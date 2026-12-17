@@ -18,8 +18,6 @@ public static class SellerInvitationMessageMap
             [SellerInvitationMessages.AlreadyAccepted] = HttpStatusCodes.Conflict,
             [SellerInvitationMessages.AlreadyRevoked] = HttpStatusCodes.Conflict,
             [SellerInvitationMessages.AlreadyExpired] = HttpStatusCodes.Conflict,
-            [SellerInvitationMessages.HeimdallUnavailable] = HttpStatusCodes.ServiceUnavailable,
-            [SellerInvitationMessages.HeimdallRefused] = HttpStatusCodes.ServiceUnavailable,
             [PaginationMessages.InvalidPageNumber] = HttpStatusCodes.BadRequest,
             [PaginationMessages.InvalidPageSize] = HttpStatusCodes.BadRequest
         });
