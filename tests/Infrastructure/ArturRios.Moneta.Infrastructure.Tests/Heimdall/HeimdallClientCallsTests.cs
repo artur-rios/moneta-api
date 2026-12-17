@@ -309,6 +309,24 @@ public class HeimdallClientCallsTests
         Assert.Equal(new InvitationCodeResult(InvitationCodeOutcome.Unavailable, null), result);
     }
 
+    [UnitFact]
+    public async Task GivenASentInvitationWithNoCode_WhenACodeIsRequested_ThenItIsUnavailableAndWarned()
+    {
+        // Given (a Heimdall older than caller delivery mails the code instead of answering it)
+        Answer(() => Json(HttpStatusCode.OK,
+            Envelope(new { results = new[] { new { email = "ada@example.com", outcome = "Sent" } } },
+                "Invitations processed.")));
+
+        // When
+        var result = await Client().RequestInvitationCodeAsync("ada@example.com", Token);
+
+        // Then
+        Assert.Equal(new InvitationCodeResult(InvitationCodeOutcome.Unavailable, null), result);
+        var warnings = _logger.Entries.Where(entry => entry.Level == LogLevel.Warning).Select(entry => entry.Message);
+        Assert.Contains(warnings, message => message.Contains("without a code"));
+        Assert.DoesNotContain("ada@example.com", _logger.All);
+    }
+
     private static HttpResponseMessage Issued(string code) => Json(HttpStatusCode.OK,
         Envelope(new { results = new[] { new { email = "ada@example.com", outcome = "Sent", code } } },
             "Invitations processed."));

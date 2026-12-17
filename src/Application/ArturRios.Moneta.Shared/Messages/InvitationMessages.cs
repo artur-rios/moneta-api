@@ -19,5 +19,5 @@ public static class InvitationMessages
     public const string CountryRequired = "Country is required.";
     public const string CountryUnknown = "Country must be an ISO 3166-1 alpha-2 code.";
 
-    public const string HeimdallUnavailable = "Heimdall is unavailable. Try again later.";
+    public const string HeimdallUnavailable = "Sign-in is unavailable right now. Try again later.";
 }
