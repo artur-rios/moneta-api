@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-17
+
 ### Fixed
 
 - Messages no longer name Heimdall, which a person using Moneta never sees: account creation's `503` is "Account
