@@ -38,7 +38,7 @@ public class CheckoutPageControllerTests(FunctionalFixture fixture) : Functional
 
     /// <summary>A seller with a card account for BRL and USD, and a checkout for its plan or one-off product.</summary>
     private async Task<Checkout> CheckoutAsync(WebApiHost<Program> server, ProductKind kind = ProductKind.Plan,
-        SellerState state = SellerState.Active)
+        SellerState state = SellerState.Active, string? email = "ada@example.com", string? customerEmail = null)
     {
         var now = DateTimeOffset.UtcNow;
         var seller = Seller.Create($"Shop {Guid.NewGuid():N}"[..24], "BR", now);
@@ -56,7 +56,7 @@ public class CheckoutPageControllerTests(FunctionalFixture fixture) : Functional
                 [FakePaymentGatewayFactory.AccountField] = _account
             })), protector.CurrentVersion, new Dictionary<string, string>(), [PaymentMethodKind.Card],
             ["BRL", "USD"], _person, now);
-        var checkout = Checkout.Open(integration, new CheckoutTerms(price, 1, null, null, "ada@example.com", "user-42",
+        var checkout = Checkout.Open(integration, new CheckoutTerms(price, 1, null, null, email, "user-42",
             new Dictionary<string, string> { ["plan"] = "pro" }, "https://app.example.com/ok",
             "https://app.example.com/back", now.AddHours(2)), now);
 
@@ -67,6 +67,12 @@ public class CheckoutPageControllerTests(FunctionalFixture fixture) : Functional
         context.Prices.Add(price);
         context.PaymentAccounts.Add(account);
         context.Checkouts.Add(checkout);
+
+        if (customerEmail is not null)
+        {
+            context.Customers.Add(Customer.Create(seller, customerEmail, "Ada", "BR", "another-app-7", now));
+        }
+
         await context.SaveChangesAsync(Token);
         context.PaymentOrderEntries.AddRange(new[] { "BRL", "USD" }.Select(currency => new PaymentOrderEntry
         {
@@ -255,5 +261,87 @@ public class CheckoutPageControllerTests(FunctionalFixture fixture) : Functional
 
         // Then
         Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
+    }
+
+    // FR-CK-36, FR-CK-37 (BR-58, AF-17, AF-18).
+
+    [FunctionalFact]
+    public async Task GivenAnEmailFromTheApp_WhenThePageSendsAnother_ThenItIsRefused()
+    {
+        // Given
+        var server = Server();
+        var checkout = await CheckoutAsync(server);
+
+        // When
+        var response = await SendAsync(server, HttpMethod.Put, $"/api/checkouts/{checkout.PublicId}/customer",
+            new { email = "eve@example.com", name = "Eve", billingCountry = "BR" });
+
+        // Then
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("This checkout's email was given by the app and cannot be changed.",
+            (await JsonAsync(response)).GetProperty("errors")[0].GetString());
+    }
+
+    [FunctionalFact]
+    public async Task GivenNoEmailFromTheApp_WhenACustomersEmailIsTyped_ThenOnlyTheCodeSentToItLetsThePaymentJoinThem()
+    {
+        // Given
+        var server = Server();
+        var checkout = await CheckoutAsync(server, email: null, customerEmail: "ada@example.com");
+
+        // When
+        var details = await DetailsAsync(server, checkout);
+        var early = await EntryAsync(server, checkout);
+        var code = await CodeSentAsync();
+        var confirmed = await SendAsync(server, HttpMethod.Post, $"/api/checkouts/{checkout.PublicId}/email-code",
+            new { code });
+        var entry = await EntryAsync(server, checkout);
+        var paid = await PayAsync(server, checkout);
+
+        // Then
+        Assert.True(details.StatusCode == HttpStatusCode.OK, await details.Content.ReadAsStringAsync(Token));
+        Assert.True((await JsonAsync(details)).GetProperty("data").GetProperty("checkout").GetProperty("emailCodeSent")
+            .GetBoolean());
+        Assert.Equal(HttpStatusCode.Conflict, early.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, entry.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, paid.StatusCode);
+        var stored = await QueryDatabaseAsync(server, context => context.Checkouts.AsNoTracking()
+            .Include(x => x.Customer).SingleAsync(x => x.Id == checkout.Id, Token));
+        Assert.Equal("another-app-7", stored.Customer!.Reference);
+    }
+
+    [FunctionalFact]
+    public async Task GivenACodeWaiting_WhenAWrongCodeIsSent_ThenItIsRefusedWithTheTriesLeft()
+    {
+        // Given
+        var server = Server();
+        var checkout = await CheckoutAsync(server, email: null, customerEmail: "ada@example.com");
+        await DetailsAsync(server, checkout);
+        var wrong = await CodeSentAsync() == "000000" ? "111111" : "000000";
+
+        // When
+        var response = await SendAsync(server, HttpMethod.Post, $"/api/checkouts/{checkout.PublicId}/email-code",
+            new { code = wrong });
+
+        // Then
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(Checkout.EmailCodeTries - 1, (await JsonAsync(response)).GetProperty("data")
+            .GetProperty("checkout").GetProperty("emailCodeTriesLeft").GetInt32());
+    }
+
+    /// <summary>The code in the one email Hermes was handed, which happens after the answer.</summary>
+    private async Task<string> CodeSentAsync()
+    {
+        for (var attempt = 0; attempt < 500 && Fixture.Hermes.Bodies.Count < 1; attempt++)
+        {
+            await Task.Delay(10, Token);
+        }
+
+        var sent = JsonDocument.Parse(Assert.Single(Fixture.Hermes.Bodies)).RootElement;
+        Assert.Equal("ada@example.com", sent.GetProperty("to").GetString());
+
+        return System.Text.RegularExpressions.Regex.Match(sent.GetProperty("body").GetString()!, @"^\s*([0-9]{6})\s*$",
+            System.Text.RegularExpressions.RegexOptions.Multiline).Groups[1].Value;
     }
 }

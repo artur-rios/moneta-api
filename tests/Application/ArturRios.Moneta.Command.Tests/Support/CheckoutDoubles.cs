@@ -6,6 +6,7 @@ using ArturRios.Moneta.Shared.Apps;
 using ArturRios.Moneta.Shared.Data;
 using ArturRios.Moneta.Shared.Links;
 using ArturRios.Moneta.Shared.Payments;
+using ArturRios.Moneta.Shared.RateLimiting;
 using ArturRios.Util.Test.Mock;
 
 namespace ArturRios.Moneta.Command.Tests.Support;
@@ -107,4 +108,21 @@ public static class TestSetups
         new AsyncFakeRepository<Dispute, long>(), new AsyncFakeRepository<Subscription, long>(),
         new AsyncFakeRepository<Member, long>(), new AsyncFakeRepository<OutgoingEmail, long>(), new RecordingOutbox(),
         new RecordingEvents(), new TestTransactions(), clock);
+}
+
+/// <summary>A per-target budget that is either open or spent, recording each request.</summary>
+public sealed class FakeTargetLimiter : ITargetRateLimiter
+{
+    public List<(string Scope, string Target)> Acquired { get; } = [];
+
+    public bool Spent { get; set; }
+
+    public TimeSpan Window => TimeSpan.FromMinutes(15);
+
+    public bool TryAcquire(string scope, string target)
+    {
+        Acquired.Add((scope, target));
+
+        return !Spent;
+    }
 }

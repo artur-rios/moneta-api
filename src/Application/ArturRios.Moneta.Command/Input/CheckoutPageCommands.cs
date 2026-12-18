@@ -25,6 +25,12 @@ public class SetCheckoutCustomerCommand : CheckoutPageCommand
     public string? TaxNumber { get; set; }
 }
 
+/// <summary><c>POST /api/checkouts/{id}/email-code</c>: the code sent to a customer's email (FR-CK-37, AF-18).</summary>
+public class ConfirmCheckoutEmailCommand : CheckoutPageCommand
+{
+    public string? Code { get; set; }
+}
+
 /// <summary><c>PUT /api/checkouts/{id}/coupon</c> (UC-20 step 4, FR-CP-08).</summary>
 public class ApplyCheckoutCouponCommand : CheckoutPageCommand
 {

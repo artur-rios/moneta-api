@@ -1,3 +1,4 @@
+using System.Globalization;
 using ArturRios.Mediator.Command;
 using ArturRios.Mediator.Query;
 using ArturRios.Moneta.Command.Input;
@@ -5,6 +6,7 @@ using ArturRios.Moneta.Command.Output;
 using ArturRios.Moneta.Query.Input;
 using ArturRios.Moneta.Query.Output;
 using ArturRios.Moneta.Shared.Messages;
+using ArturRios.Moneta.Shared.RateLimiting;
 using ArturRios.Moneta.WebApi.RateLimiting;
 using ArturRios.Output;
 using ArturRios.Util.WebApi.AspNetCore;
@@ -35,16 +37,47 @@ public class CheckoutPageController(CommandMediator commandMediator, QueryMediat
 
     /// <summary>
     ///     The customer's email, name, billing country and, in Brazil, CPF or CNPJ: the country sets the currency, BRL in
-    ///     Brazil and USD elsewhere. 400 names each invalid field; 409 when the price has no amount in that currency.
+    ///     Brazil and USD elsewhere. An email the app gave cannot change (400, FR-CK-36). On a checkout opened without
+    ///     one, an email that is already a customer's is sent a code, and the page shows <c>emailCodeSent</c>; giving the
+    ///     details again sends a new code (FR-CK-37). 400 names each invalid field; 409 when the price has no amount in
+    ///     that currency; 429, with <c>Retry-After</c>, when too many codes went to the email.
     /// </summary>
     [HttpPut("customer")]
     [ProducesResponseType<DataOutput<CheckoutPageCommandOutput>>(StatusCodes.Status200OK)]
     [ProducesResponseType<DataOutput<CheckoutPageCommandOutput>>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<DataOutput<CheckoutPageCommandOutput>>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<DataOutput<CheckoutPageCommandOutput>>(StatusCodes.Status409Conflict)]
-    public Task<ActionResult<DataOutput<CheckoutPageCommandOutput?>>> SetCustomer(Guid id,
-        [FromBody] SetCheckoutCustomerCommand command) =>
-        Run<SetCheckoutCustomerCommand>(id, command);
+    [ProducesResponseType<DataOutput<CheckoutPageCommandOutput>>(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<DataOutput<CheckoutPageCommandOutput?>>> SetCustomer(Guid id,
+        [FromBody] SetCheckoutCustomerCommand command, [FromServices] ITargetRateLimiter limiter)
+    {
+        command.CheckoutId = id;
+
+        var output = await commandMediator.ExecuteCommandAsync<SetCheckoutCustomerCommand, CheckoutPageCommandOutput>(
+            command, HttpContext.RequestAborted);
+
+        if (output.Errors.Contains(CheckoutPageMessages.TooManyCodes))
+        {
+            Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(limiter.Window.TotalSeconds))
+                .ToString(CultureInfo.InvariantCulture);
+        }
+
+        return output.ToActionResult(statusMap: CheckoutPageMessageMap.StatusCodes);
+    }
+
+    /// <summary>
+    ///     The code sent to a customer's email (FR-CK-37): 200 once confirmed, after which a payment may join that
+    ///     customer; 400 for a wrong code, with the tries left in <c>emailCodeTriesLeft</c>, or one that no longer
+    ///     works (expired, its tries used up, or none sent), for which the details are given again.
+    /// </summary>
+    [HttpPost("email-code")]
+    [ProducesResponseType<DataOutput<CheckoutPageCommandOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<CheckoutPageCommandOutput>>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<DataOutput<CheckoutPageCommandOutput>>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DataOutput<CheckoutPageCommandOutput>>(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<DataOutput<CheckoutPageCommandOutput?>>> ConfirmEmail(Guid id,
+        [FromBody] ConfirmCheckoutEmailCommand command) =>
+        Run<ConfirmCheckoutEmailCommand>(id, command);
 
     /// <summary>A coupon code the customer typed, when the seller allows it: 403 otherwise; 400 with the coupon's reason.</summary>
     [HttpPut("coupon")]
