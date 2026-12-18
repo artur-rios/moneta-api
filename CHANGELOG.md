@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
 ### Security
 
 - A payment no longer joins an existing customer through an email nobody proved (BR-58). Before, on a checkout an
