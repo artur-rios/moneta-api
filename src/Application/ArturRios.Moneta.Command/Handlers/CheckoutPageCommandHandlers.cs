@@ -1,14 +1,18 @@
 using ArturRios.Billing.Gateway;
 using ArturRios.Data.Relational.Core.Interfaces;
 using ArturRios.Mediator.Command.Interfaces;
+using ArturRios.Moneta.Command.Emails;
 using ArturRios.Moneta.Command.Input;
 using ArturRios.Moneta.Command.Output;
 using ArturRios.Moneta.Domain;
 using ArturRios.Moneta.Domain.Entities;
 using ArturRios.Moneta.Domain.Enums;
 using ArturRios.Moneta.Shared.Checkouts;
+using ArturRios.Moneta.Shared.Data;
+using ArturRios.Moneta.Shared.Email;
 using ArturRios.Moneta.Shared.Messages;
 using ArturRios.Moneta.Shared.Payments;
+using ArturRios.Moneta.Shared.RateLimiting;
 using ArturRios.Output;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
@@ -38,13 +42,26 @@ internal static class CheckoutPageSteps
     }
 }
 
-/// <summary>UC-20 steps 2 and 3 (FR-CK-07, FR-CK-08): the customer's details set the currency and the total.</summary>
+/// <summary>
+///     UC-20 steps 2 and 3 (FR-CK-07, FR-CK-08): the customer's details set the currency and the total. An email the app
+///     gave stays (FR-CK-36, AF-17); on a checkout opened without one, an email that is already a customer's is sent a
+///     code, saved with the details and handed to Hermes once they are, and no payment joins that customer until the code
+///     comes back (FR-CK-37, AF-18). Each email has its own budget of codes, as it has of session links (NFR-11).
+/// </summary>
 public class SetCheckoutCustomerCommandHandler(
     CheckoutPages pages,
     IAsyncRepository<Checkout, long> checkouts,
-    IValidator<SetCheckoutCustomerCommand> validator)
+    IValidator<SetCheckoutCustomerCommand> validator,
+    CheckoutPayments payments,
+    IAsyncRepository<OutgoingEmail, long> emails,
+    IEmailOutbox outbox,
+    IEmailDispatcher dispatcher,
+    ITargetRateLimiter limiter,
+    ITransactions transactions)
     : ICommandHandlerAsync<SetCheckoutCustomerCommand, CheckoutPageCommandOutput>
 {
+    public const string RateLimitScope = "checkout-code";
+
     public async Task<DataOutput<CheckoutPageCommandOutput?>> HandleAsync(SetCheckoutCustomerCommand command,
         CancellationToken cancellationToken = default)
     {
@@ -64,28 +81,106 @@ public class SetCheckoutCustomerCommandHandler(
             return output.WithErrors(validation.Errors.Select(failure => failure.ErrorMessage));
         }
 
+        // AF-17.
+        if (!checkout!.KeepsEmail(command.Email!))
+        {
+            return output.WithError(CheckoutPageMessages.EmailFixed);
+        }
+
         var country = command.BillingCountry!.Trim().ToUpperInvariant();
         var tax = country == "BR" && !string.IsNullOrWhiteSpace(command.TaxNumber) ? command.TaxNumber : null;
 
         // The seller issues invoices: a Brazilian customer gives their CPF or CNPJ (FR-CK-07).
-        if (country == "BR" && tax is null && checkout!.Seller.InvoicesOn)
+        if (country == "BR" && tax is null && checkout.Seller.InvoicesOn)
         {
             return output.WithError(CheckoutPageMessages.TaxNumberRequired);
         }
 
+        // AF-18: a customer's email the app did not vouch for, and not already confirmed on this checkout.
+        var typed = command.Email!.Trim();
+        var confirmed = checkout.EmailConfirmedAt is not null &&
+                        string.Equals(checkout.Email, typed, StringComparison.OrdinalIgnoreCase);
+        var customer = checkout.EmailFixed || confirmed
+            ? null
+            : await payments.FindCustomerAsync(checkout.Seller, typed, cancellationToken);
+
+        if (customer is not null && !limiter.TryAcquire(RateLimitScope, command.Email!))
+        {
+            return output.WithError(CheckoutPageMessages.TooManyCodes);
+        }
+
         // AF-03.
-        if (!checkout!.SetCustomerDetails(command.Email!, command.Name!, country, tax))
+        if (!checkout.SetCustomerDetails(command.Email!, command.Name!, country, tax))
         {
             return output.WithError(CheckoutPageMessages.NoAmountInCurrency);
         }
+
+        if (customer is null)
+        {
+            if (!(await checkouts.UpdateAsync(checkout, cancellationToken)).Success)
+            {
+                return output.WithError(CheckoutPageMessages.NotPayable);
+            }
+
+            return await CheckoutPageSteps.AnswerAsync(pages, checkout,
+                new CardOutcome(CheckoutPageMessages.DetailsSaved, null), null, cancellationToken);
+        }
+
+        var code = checkout.IssueEmailCode(pages.Now);
+        var email = outbox.Queue(CheckoutEmails.EmailCode(customer, checkout.Seller, code, Checkout.EmailCodeLifetime));
+        var saved = await transactions.RunAsync(async () =>
+            (await checkouts.UpdateAsync(checkout, CancellationToken.None)).Success &&
+            (await emails.CreateAsync(email, CancellationToken.None)).Success, cancellationToken);
+
+        if (!saved)
+        {
+            return output.WithError(CheckoutPageMessages.NotPayable);
+        }
+
+        dispatcher.Dispatch(email);
+
+        return await CheckoutPageSteps.AnswerAsync(pages, checkout,
+            new CardOutcome(CheckoutPageMessages.EmailCodeSent, null), null, cancellationToken);
+    }
+}
+
+/// <summary>
+///     UC-20 AF-18 (FR-CK-37): the code sent to a customer's email comes back. A wrong one spends a try; once the tries
+///     are used up or 15 minutes have passed, the code no longer works and the customer gives their details again for a
+///     new one. A check whose save loses to another at once is answered as unsaved, so parallel guesses gain nothing.
+/// </summary>
+public class ConfirmCheckoutEmailCommandHandler(CheckoutPages pages, IAsyncRepository<Checkout, long> checkouts)
+    : ICommandHandlerAsync<ConfirmCheckoutEmailCommand, CheckoutPageCommandOutput>
+{
+    public async Task<DataOutput<CheckoutPageCommandOutput?>> HandleAsync(ConfirmCheckoutEmailCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var output = DataOutput<CheckoutPageCommandOutput?>.New;
+        var checkout = await pages.FindAsync(command.CheckoutId, cancellationToken);
+
+        if (CheckoutPageSteps.Refusal(checkout, pages.Now) is { } refusal)
+        {
+            return output.WithError(refusal);
+        }
+
+        if (string.IsNullOrWhiteSpace(command.Code))
+        {
+            return output.WithError(CheckoutPageMessages.EmailCodeMissing);
+        }
+
+        var check = checkout!.ConfirmEmail(command.Code, pages.Now);
 
         if (!(await checkouts.UpdateAsync(checkout, cancellationToken)).Success)
         {
             return output.WithError(CheckoutPageMessages.NotPayable);
         }
 
-        return await CheckoutPageSteps.AnswerAsync(pages, checkout,
-            new CardOutcome(CheckoutPageMessages.DetailsSaved, null), null, cancellationToken);
+        return await CheckoutPageSteps.AnswerAsync(pages, checkout, check switch
+        {
+            EmailCodeChecks.Confirmed => new CardOutcome(CheckoutPageMessages.EmailConfirmed, null),
+            EmailCodeChecks.Wrong => CardOutcome.Failed(CheckoutPageMessages.EmailCodeWrong),
+            _ => CardOutcome.Failed(CheckoutPageMessages.EmailCodeSpent)
+        }, null, cancellationToken);
     }
 }
 
@@ -224,6 +319,12 @@ public class PrepareCardEntryCommandHandler(CheckoutPages pages, CheckoutPayment
             return output.WithError(CheckoutPageMessages.NoCardNeeded);
         }
 
+        // AF-18 (FR-CK-37).
+        if (await payments.EmailUnprovenAsync(checkout, cancellationToken))
+        {
+            return output.WithError(CheckoutPageMessages.EmailCodeRequired);
+        }
+
         // AF-05.
         var accounts = await pages.CardAccountsAsync(checkout, cancellationToken);
 
@@ -304,6 +405,12 @@ public class PayCheckoutCommandHandler(CheckoutPages pages, CheckoutPayments pay
         if (checkout.Currency is null)
         {
             return output.WithError(CheckoutPageMessages.DetailsMissing);
+        }
+
+        // AF-18 (FR-CK-37).
+        if (await payments.EmailUnprovenAsync(checkout, cancellationToken))
+        {
+            return output.WithError(CheckoutPageMessages.EmailCodeRequired);
         }
 
         var outcome = await payments.PayAsync(checkout, command.EntryToken, cancellationToken);

@@ -35,6 +35,10 @@ public class CheckoutPageCommandHandlerTests
     private readonly AsyncFakeRepository<Payment, long> _payments = new();
     private readonly FakePaymentGateway _gateway = new("fake", ["BRL", "USD"]);
     private readonly RecordingEvents _events = new();
+    private readonly AsyncFakeRepository<OutgoingEmail, long> _emails = new();
+    private readonly RecordingOutbox _outbox = new();
+    private readonly RecordingDispatcher _dispatcher = new();
+    private readonly FakeTargetLimiter _limiter = new();
     private readonly Guid _person = Guid.NewGuid();
     private readonly Seller _seller;
     private readonly PaymentAccount _account;
@@ -116,17 +120,36 @@ public class CheckoutPageCommandHandlerTests
 
     // Steps 2 and 3.
 
+    private SetCheckoutCustomerCommandHandler SetCustomer() => new(Pages(), _checkouts,
+        new SetCheckoutCustomerCommandValidator(), Payments(), _emails, _outbox, _dispatcher, _limiter,
+        new TestTransactions());
+
+    private Task<DataOutput<CheckoutPageCommandOutput?>> Confirm(Checkout checkout, string code) =>
+        new ConfirmCheckoutEmailCommandHandler(Pages(), _checkouts)
+            .HandleAsync(new ConfirmCheckoutEmailCommand { CheckoutId = checkout.PublicId, Code = code }, Ct);
+
+    private async Task<Customer> CustomerAsync(string email = "ada@example.com", string country = "BR")
+    {
+        var customer = Customer.Create(_seller, email, "Ada", country, "other-app-7", _clock.GetUtcNow());
+        await _customers.CreateAsync(customer, Ct);
+
+        return customer;
+    }
+
+    private string SentCode() =>
+        System.Text.RegularExpressions.Regex.Match(Assert.Single(_outbox.Queued).Body, @"^\s*([0-9]{6})\s*$",
+            System.Text.RegularExpressions.RegexOptions.Multiline).Groups[1].Value;
+
     private Task<DataOutput<CheckoutPageCommandOutput?>> Details(Checkout checkout, string country = "BR",
         string? tax = null, string name = "Ada Lovelace", string email = "Ada@Example.com") =>
-        new SetCheckoutCustomerCommandHandler(Pages(), _checkouts, new SetCheckoutCustomerCommandValidator())
-            .HandleAsync(new SetCheckoutCustomerCommand
-            {
-                CheckoutId = checkout.PublicId,
-                Email = email,
-                Name = name,
-                BillingCountry = country,
-                TaxNumber = tax
-            }, Ct);
+        SetCustomer().HandleAsync(new SetCheckoutCustomerCommand
+        {
+            CheckoutId = checkout.PublicId,
+            Email = email,
+            Name = name,
+            BillingCountry = country,
+            TaxNumber = tax
+        }, Ct);
 
     [UnitTheory]
     [InlineData("br", "BRL", 1000L)]
@@ -135,7 +158,7 @@ public class CheckoutPageCommandHandlerTests
         string currency, long total)
     {
         // Given
-        var checkout = await OpenAsync(details: false);
+        var checkout = await OpenAsync(email: null, details: false);
 
         // When
         var output = await Details(checkout, country);
@@ -202,14 +225,13 @@ public class CheckoutPageCommandHandlerTests
     public async Task GivenNoCheckout_WhenItsPageActs_ThenItDoesNotExist()
     {
         // When
-        var output = await new SetCheckoutCustomerCommandHandler(Pages(), _checkouts,
-            new SetCheckoutCustomerCommandValidator()).HandleAsync(new SetCheckoutCustomerCommand
-            {
-                CheckoutId = Guid.NewGuid(),
-                Email = "a@b.co",
-                Name = "A",
-                BillingCountry = "BR"
-            }, Ct);
+        var output = await SetCustomer().HandleAsync(new SetCheckoutCustomerCommand
+        {
+            CheckoutId = Guid.NewGuid(),
+            Email = "a@b.co",
+            Name = "A",
+            BillingCountry = "BR"
+        }, Ct);
 
         // Then
         Assert.Equal([CheckoutPageMessages.NotFound], output.Errors);
@@ -593,5 +615,201 @@ public class CheckoutPageCommandHandlerTests
         // Then (AF-02)
         Assert.Equal([CheckoutPageMessages.NotPayable], output.Errors);
         Assert.Single(_payments.Query());
+    }
+
+    // FR-CK-36 to FR-CK-38, AF-17 to AF-19 (BR-58): a payment joins an existing customer only through a proven email.
+
+    [UnitFact]
+    public async Task GivenAnEmailFromTheApp_WhenThePageGivesAnother_ThenItIsRefusedAndNothingChanges()
+    {
+        // Given (AF-17)
+        var checkout = await OpenAsync(details: false);
+
+        // When
+        var output = await Details(checkout, email: "eve@example.com");
+
+        // Then
+        Assert.Equal([CheckoutPageMessages.EmailFixed], output.Errors);
+        Assert.Equal(("ada@example.com", (string?)null), (checkout.Email, checkout.Currency));
+        Assert.Empty(_outbox.Queued);
+    }
+
+    [UnitFact]
+    public async Task GivenAnEmailFromTheApp_WhenThePageShowsIt_ThenItIsMarkedFixed()
+    {
+        // Given (FR-CK-38)
+        var checkout = await OpenAsync(details: false);
+
+        // When
+        var output = await Details(checkout, email: "ADA@example.com");
+
+        // Then
+        Assert.Equal([CheckoutPageMessages.DetailsSaved], output.Messages);
+        var view = output.Data!.Checkout;
+        Assert.Equal(("ada@example.com", true, false), (view.Email, view.EmailFixed, view.EmailCodeSent));
+    }
+
+    [UnitFact]
+    public async Task GivenNoEmailFromTheApp_WhenACustomersEmailIsTyped_ThenACodeIsEmailedToThemInTheirLanguage()
+    {
+        // Given (AF-18)
+        await CustomerAsync();
+        var checkout = await OpenAsync(email: null, details: false);
+
+        // When
+        var output = await Details(checkout, email: "ADA@example.com");
+
+        // Then
+        Assert.Equal([CheckoutPageMessages.EmailCodeSent], output.Messages);
+        Assert.Equal((true, (int?)Checkout.EmailCodeTries), (output.Data!.Checkout.EmailCodeSent,
+            output.Data.Checkout.EmailCodeTriesLeft));
+        var email = Assert.Single(_outbox.Queued);
+        Assert.Equal("ada@example.com", email.To);
+        Assert.Contains("Alpha", email.Subject);
+        Assert.Contains("código", email.Body);
+        Assert.Single(_dispatcher.Dispatched);
+        Assert.Single(_emails.Query());
+        Assert.Equal([(SetCheckoutCustomerCommandHandler.RateLimitScope, "ADA@example.com")], _limiter.Acquired);
+    }
+
+    [UnitFact]
+    public async Task GivenNoEmailFromTheApp_WhenANewEmailIsTyped_ThenNoCodeIsNeeded()
+    {
+        // Given
+        await CustomerAsync();
+        var checkout = await OpenAsync(email: null, details: false);
+
+        // When
+        var output = await Details(checkout, email: "eve@example.com");
+
+        // Then
+        Assert.Equal([CheckoutPageMessages.DetailsSaved], output.Messages);
+        Assert.False(output.Data!.Checkout.EmailCodeSent);
+        Assert.Empty(_outbox.Queued);
+        var paid = await EnterAndPayAsync(checkout);
+        Assert.True(paid.Success, string.Join(", ", paid.Errors));
+        Assert.Equal(("eve@example.com", "user-42"), (checkout.Customer!.Email, checkout.Customer.Reference));
+    }
+
+    [UnitFact]
+    public async Task GivenACodeWaiting_WhenTheCustomerTriesToPay_ThenTheCodeComesFirst()
+    {
+        // Given (AF-18)
+        await CustomerAsync();
+        var checkout = await OpenAsync(email: null, details: false);
+        await Details(checkout, email: "ada@example.com");
+
+        // When
+        var entry = await new PrepareCardEntryCommandHandler(Pages(), Payments(), new AccountGateways(_gateway))
+            .HandleAsync(new PrepareCardEntryCommand { CheckoutId = checkout.PublicId }, Ct);
+        var pay = await Pay(checkout);
+
+        // Then
+        Assert.Equal([CheckoutPageMessages.EmailCodeRequired], entry.Errors);
+        Assert.Equal([CheckoutPageMessages.EmailCodeRequired], pay.Errors);
+        Assert.Null(checkout.Customer);
+        Assert.Empty(_payments.Query());
+    }
+
+    [UnitFact]
+    public async Task GivenACodeWaiting_WhenTheRightCodeComesBack_ThenThePaymentJoinsThatCustomer()
+    {
+        // Given (AF-18)
+        var customer = await CustomerAsync();
+        var checkout = await OpenAsync(email: null, details: false);
+        await Details(checkout, email: "ada@example.com");
+
+        // When
+        var confirmed = await Confirm(checkout, SentCode());
+        var paid = await EnterAndPayAsync(checkout);
+
+        // Then
+        Assert.Equal([CheckoutPageMessages.EmailConfirmed], confirmed.Messages);
+        Assert.False(confirmed.Data!.Checkout.EmailCodeSent);
+        Assert.True(paid.Success, string.Join(", ", paid.Errors));
+        Assert.Same(customer, checkout.Customer);
+    }
+
+    [UnitFact]
+    public async Task GivenACodeWaiting_WhenAWrongCodeComesBack_ThenItIsRefusedWithTheTriesLeft()
+    {
+        // Given
+        await CustomerAsync();
+        var checkout = await OpenAsync(email: null, details: false);
+        await Details(checkout, email: "ada@example.com");
+        var wrong = SentCode() == "000000" ? "111111" : "000000";
+
+        // When
+        var output = await Confirm(checkout, wrong);
+
+        // Then
+        Assert.Equal([CheckoutPageMessages.EmailCodeWrong], output.Errors);
+        Assert.Equal(Checkout.EmailCodeTries - 1, output.Data!.Checkout.EmailCodeTriesLeft);
+        Assert.Null(checkout.EmailConfirmedAt);
+    }
+
+    [UnitFact]
+    public async Task GivenACodeThatExpired_WhenItComesBack_ThenANewOneMustBeAskedFor()
+    {
+        // Given
+        await CustomerAsync();
+        var checkout = await OpenAsync(email: null, details: false);
+        await Details(checkout, email: "ada@example.com");
+        var code = SentCode();
+        _clock.Advance(Checkout.EmailCodeLifetime);
+
+        // When
+        var output = await Confirm(checkout, code);
+
+        // Then
+        Assert.Equal([CheckoutPageMessages.EmailCodeSpent], output.Errors);
+        Assert.False(output.Data!.Checkout.EmailCodeSent);
+    }
+
+    [UnitFact]
+    public async Task GivenNoCodeAsked_WhenACodeIsSent_ThenItIsSpent()
+    {
+        // Given
+        var checkout = await OpenAsync(email: null, details: false);
+        await Details(checkout, email: "eve@example.com");
+
+        // When
+        var output = await Confirm(checkout, "123456");
+
+        // Then
+        Assert.Equal([CheckoutPageMessages.EmailCodeSpent], output.Errors);
+    }
+
+    [UnitFact]
+    public async Task GivenTheEmailsCodeBudgetSpent_WhenACustomersEmailIsTyped_ThenNothingIsSentOrSaved()
+    {
+        // Given
+        await CustomerAsync();
+        var checkout = await OpenAsync(email: null, details: false);
+        _limiter.Spent = true;
+
+        // When
+        var output = await Details(checkout, email: "ada@example.com");
+
+        // Then
+        Assert.Equal([CheckoutPageMessages.TooManyCodes], output.Errors);
+        Assert.Empty(_outbox.Queued);
+        Assert.Equal(((byte[]?)null, (string?)null), (checkout.EmailCodeHash, checkout.Currency));
+    }
+
+    [UnitFact]
+    public async Task GivenAnEmailFromTheAppThatIsACustomers_WhenTheCustomerPays_ThenNoCodeIsNeeded()
+    {
+        // Given (the app vouches for the email it gave, FR-CK-36)
+        var customer = await CustomerAsync();
+        var checkout = await OpenAsync();
+
+        // When
+        var paid = await EnterAndPayAsync(checkout);
+
+        // Then
+        Assert.True(paid.Success, string.Join(", ", paid.Errors));
+        Assert.Same(customer, checkout.Customer);
+        Assert.Empty(_outbox.Queued);
     }
 }

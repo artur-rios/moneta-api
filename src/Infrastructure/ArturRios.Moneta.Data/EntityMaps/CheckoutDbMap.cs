@@ -37,6 +37,9 @@ internal static class CheckoutDbMap
         checkout.HasIndex(x => x.PublicId).IsUnique();
         checkout.Property(x => x.Quantity).IsRequired();
         checkout.Property(x => x.Email).HasMaxLength(Customer.EmailMaxLength);
+        checkout.Property(x => x.EmailFixed).IsRequired();
+        checkout.Property(x => x.EmailCodeTriesLeft).IsRequired();
+        checkout.Ignore(x => x.EmailCodeSent);
         checkout.Property(x => x.Reference).HasMaxLength(Customer.ReferenceMaxLength);
         checkout.Property(x => x.Metadata).IsRequired().HasColumnType("jsonb");
         checkout.Property(x => x.Currency).HasMaxLength(3).IsFixedLength();

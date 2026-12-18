@@ -2738,7 +2738,7 @@
         "tags": [
           "CheckoutPage"
         ],
-        "summary": "The customer's email, name, billing country and, in Brazil, CPF or CNPJ: the country sets the currency, BRL in\nBrazil and USD elsewhere. 400 names each invalid field; 409 when the price has no amount in that currency.",
+        "summary": "The customer's email, name, billing country and, in Brazil, CPF or CNPJ: the country sets the currency, BRL in\nBrazil and USD elsewhere. An email the app gave cannot change (400, FR-CK-36). On a checkout opened without\none, an email that is already a customer's is sent a code, and the page shows `emailCodeSent`; giving the\ndetails again sends a new code (FR-CK-37). 400 names each invalid field; 409 when the price has no amount in\nthat currency; 429, with `Retry-After`, when too many codes went to the email.",
         "operationId": "CheckoutPage_SetCustomer",
         "parameters": [
           {
@@ -2766,6 +2766,124 @@
             "application/*+json": {
               "schema": {
                 "$ref": "#/components/schemas/SetCheckoutCustomerCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutPageCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutPageCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutPageCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutPageCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutPageCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutPageCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutPageCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutPageCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutPageCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutPageCommandOutputDataOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [ ]
+      }
+    },
+    "/api/checkouts/{id}/email-code": {
+      "post": {
+        "tags": [
+          "CheckoutPage"
+        ],
+        "summary": "The code sent to a customer's email (FR-CK-37): 200 once confirmed, after which a payment may join that\ncustomer; 400 for a wrong code, with the tries left in `emailCodeTriesLeft`, or one that no longer\nworks (expired, its tries used up, or none sent), for which the details are given again.",
+        "operationId": "CheckoutPage_ConfirmEmail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmCheckoutEmailCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmCheckoutEmailCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmCheckoutEmailCommand"
               }
             }
           },
@@ -13027,6 +13145,19 @@
               "string"
             ]
           },
+          "emailFixed": {
+            "type": "boolean"
+          },
+          "emailCodeSent": {
+            "type": "boolean"
+          },
+          "emailCodeTriesLeft": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
           "customerName": {
             "type": [
               "null",
@@ -13106,6 +13237,18 @@
               "string"
             ],
             "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConfirmCheckoutEmailCommand": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "additionalProperties": false

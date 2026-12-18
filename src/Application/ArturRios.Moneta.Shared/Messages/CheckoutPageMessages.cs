@@ -67,6 +67,21 @@ public static class CheckoutPageMessages
     public const string TaxNumberInvalid = "This CPF or CNPJ is not valid.";
     public const string EntryTokenRequired = "The card is missing.";
     public const string CouponCodeRequired = "Type a coupon code.";
+
+    /// <summary>AF-17 (FR-CK-36).</summary>
+    public const string EmailFixed = "This checkout's email was given by the app and cannot be changed.";
+
+    /// <summary>AF-18 (FR-CK-37): the details are saved and a code went to the email.</summary>
+    public const string EmailCodeSent = "We sent a code to this email: type it to go on.";
+
+    /// <summary>AF-18: a payment waits for the email's code.</summary>
+    public const string EmailCodeRequired = "Confirm your email with the code we sent to it first.";
+
+    public const string EmailCodeMissing = "Type the code we sent to your email.";
+    public const string EmailCodeWrong = "This code is not right.";
+    public const string EmailCodeSpent = "This code no longer works: ask for a new one.";
+    public const string EmailConfirmed = "Email confirmed.";
+    public const string TooManyCodes = "Too many codes were sent to this email; try again later.";
 }
 
 public static class CheckoutPageMessageMap
@@ -94,6 +109,12 @@ public static class CheckoutPageMessageMap
         [CheckoutPageMessages.TaxNumberInvalid] = 400,
         [CheckoutPageMessages.EntryTokenRequired] = 400,
         [CheckoutPageMessages.CouponCodeRequired] = 400,
+        [CheckoutPageMessages.EmailFixed] = 400,
+        [CheckoutPageMessages.EmailCodeMissing] = 400,
+        [CheckoutPageMessages.EmailCodeWrong] = 400,
+        [CheckoutPageMessages.EmailCodeSpent] = 400,
+        [CheckoutPageMessages.EmailCodeRequired] = 409,
+        [CheckoutPageMessages.TooManyCodes] = 429,
         [CheckoutMessages.EmailInvalid] = 400,
         [CheckoutMessages.CouponUnknown] = 400,
         [CheckoutMessages.CouponArchived] = 400,

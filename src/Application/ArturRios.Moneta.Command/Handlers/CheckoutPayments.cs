@@ -51,20 +51,29 @@ public sealed class CheckoutPayments(
     TimeProvider clock)
 {
     /// <summary>The checkout's customer, or the seller's customer with its email (FR-CU-01), ignoring case.</summary>
-    public async Task<Customer?> FindCustomerAsync(Checkout checkout, CancellationToken cancellationToken)
+    public async Task<Customer?> FindCustomerAsync(Checkout checkout, CancellationToken cancellationToken) =>
+        checkout.Customer is not null || checkout.Email is null
+            ? checkout.Customer
+            : await FindCustomerAsync(checkout.Seller, checkout.Email, cancellationToken);
+
+    /// <summary>The seller's live customer with <paramref name="email" />, ignoring case (FR-CU-01).</summary>
+    public Task<Customer?> FindCustomerAsync(Seller seller, string email, CancellationToken cancellationToken)
     {
-        if (checkout.Customer is not null || checkout.Email is null)
-        {
-            return checkout.Customer;
-        }
+        var sellerId = seller.Id;
+        var normalized = Customer.Normalize(email);
 
-        var sellerId = checkout.Seller.Id;
-        var email = Customer.Normalize(checkout.Email);
-
-        return await customers.Query()
-            .FirstOrDefaultAsync(x => x.SellerId == sellerId && x.NormalizedEmail == email && x.DeletedAt == null,
+        return customers.Query()
+            .FirstOrDefaultAsync(x => x.SellerId == sellerId && x.NormalizedEmail == normalized && x.DeletedAt == null,
                 cancellationToken);
     }
+
+    /// <summary>
+    ///     FR-CK-37, BR-58: the page gave a customer's email the app did not vouch for, and its code has not come back,
+    ///     so no payment may join that customer yet.
+    /// </summary>
+    public async Task<bool> EmailUnprovenAsync(Checkout checkout, CancellationToken cancellationToken) =>
+        checkout is { Customer: null, EmailFixed: false, EmailConfirmedAt: null, Email: not null } &&
+        await FindCustomerAsync(checkout, cancellationToken) is not null;
 
     /// <summary>FR-CK-25: a plan's trial, once per customer and product.</summary>
     public static bool TrialAvailable(Checkout checkout, Customer? customer) =>

@@ -388,6 +388,26 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasColumnType("character varying(254)")
                         .HasColumnName("email");
 
+                    b.Property<DateTimeOffset?>("EmailCodeExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("email_code_expires_at");
+
+                    b.Property<byte[]>("EmailCodeHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("email_code_hash");
+
+                    b.Property<int>("EmailCodeTriesLeft")
+                        .HasColumnType("integer")
+                        .HasColumnName("email_code_tries_left");
+
+                    b.Property<DateTimeOffset?>("EmailConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("email_confirmed_at");
+
+                    b.Property<bool>("EmailFixed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("email_fixed");
+
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");

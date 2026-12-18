@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using ArturRios.Data.Relational.Core.Entities;
 using ArturRios.Moneta.Domain.Enums;
@@ -29,6 +31,12 @@ public class Checkout : VersionedEntity<long>
     public const int MetadataKeyMaxLength = 40;
     public const int MetadataValueMaxLength = 500;
 
+    /// <summary>The tries a code sent to the checkout's email allows (FR-CK-37).</summary>
+    public const int EmailCodeTries = 5;
+
+    /// <summary>How long a code sent to the checkout's email works (FR-CK-37).</summary>
+    public static readonly TimeSpan EmailCodeLifetime = TimeSpan.FromMinutes(15);
+
     /// <summary>The longest a checkout stays open (FR-CK-01).</summary>
     public static readonly TimeSpan MaxLifetime = TimeSpan.FromHours(24);
 
@@ -58,8 +66,24 @@ public class Checkout : VersionedEntity<long>
 
     public Customer? Customer { get; private set; }
 
-    /// <summary>The email the app gave or the customer typed.</summary>
+    /// <summary>The email the app gave (its customer's, for a customer it named) or the customer typed.</summary>
     public string? Email { get; private set; }
+
+    /// <summary>The app named a customer or gave an email, so the page cannot change it (FR-CK-36).</summary>
+    public bool EmailFixed { get; private set; }
+
+    /// <summary>The SHA-256 of the code last sent to a customer's email typed on the page (FR-CK-37).</summary>
+    public byte[]? EmailCodeHash { get; private set; }
+
+    public DateTimeOffset? EmailCodeExpiresAt { get; private set; }
+
+    public int EmailCodeTriesLeft { get; private set; }
+
+    /// <summary>When the page sent back the right code: a payment may then join the customer with that email.</summary>
+    public DateTimeOffset? EmailConfirmedAt { get; private set; }
+
+    /// <summary>A code was sent and is waiting to be typed (it may have expired: the page is told when it is tried).</summary>
+    public bool EmailCodeSent => EmailCodeHash is not null && EmailConfirmedAt is null;
 
     /// <summary>The app's reference for the customer (FR-CU-02).</summary>
     public string? Reference { get; private set; }
@@ -151,6 +175,7 @@ public class Checkout : VersionedEntity<long>
     public void EraseCustomer()
     {
         Email = null;
+        ForgetEmailCode();
         CustomerName = null;
         TaxNumber = null;
         Reference = null;
@@ -165,7 +190,20 @@ public class Checkout : VersionedEntity<long>
             return false;
         }
 
-        Email = email.Trim();
+        if (!EmailFixed)
+        {
+            var typed = email.Trim();
+
+            // AF-19: a new email clears what was proven of the old one.
+            if (!SameEmail(Email, typed))
+            {
+                ForgetEmailCode();
+                EmailConfirmedAt = null;
+            }
+
+            Email = typed;
+        }
+
         CustomerName = name.Trim();
         BillingCountry = country;
         TaxNumber = string.IsNullOrWhiteSpace(taxNumber) ? null : TaxNumbers.Normalize(taxNumber, country);
@@ -181,6 +219,59 @@ public class Checkout : VersionedEntity<long>
 
         return true;
     }
+
+    /// <summary>FR-CK-36: whether the page may give <paramref name="email" />: any, unless the app fixed the email.</summary>
+    public bool KeepsEmail(string email) => !EmailFixed || SameEmail(Email, email.Trim());
+
+    /// <summary>
+    ///     FR-CK-37: a new six-digit code for the email, valid for <see cref="EmailCodeLifetime" /> and
+    ///     <see cref="EmailCodeTries" /> tries; any earlier code stops working.
+    /// </summary>
+    /// <returns>The code, to be emailed; only its digest is kept.</returns>
+    public string IssueEmailCode(DateTimeOffset now)
+    {
+        var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
+        EmailCodeHash = HashOf(code);
+        EmailCodeExpiresAt = now + EmailCodeLifetime;
+        EmailCodeTriesLeft = EmailCodeTries;
+
+        return code;
+    }
+
+    /// <summary>FR-CK-37, UC-20 AF-18: the code the page sent back, compared in constant time.</summary>
+    public EmailCodeChecks ConfirmEmail(string code, DateTimeOffset now)
+    {
+        if (EmailCodeHash is null || EmailCodeTriesLeft <= 0 || now >= EmailCodeExpiresAt)
+        {
+            ForgetEmailCode();
+
+            return EmailCodeChecks.Spent;
+        }
+
+        if (CryptographicOperations.FixedTimeEquals(EmailCodeHash, HashOf(code.Trim())))
+        {
+            ForgetEmailCode();
+            EmailConfirmedAt = now;
+
+            return EmailCodeChecks.Confirmed;
+        }
+
+        EmailCodeTriesLeft--;
+
+        return EmailCodeChecks.Wrong;
+    }
+
+    private byte[] HashOf(string code) => SHA256.HashData(Encoding.UTF8.GetBytes($"{PublicId:N}:{code}"));
+
+    private void ForgetEmailCode()
+    {
+        EmailCodeHash = null;
+        EmailCodeExpiresAt = null;
+        EmailCodeTriesLeft = 0;
+    }
+
+    private static bool SameEmail(string? stored, string given) =>
+        stored is not null && string.Equals(stored, given, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>UC-20 step 4: a coupon the customer typed (FR-CP-08).</summary>
     public void ApplyCoupon(Coupon coupon)
@@ -323,7 +414,8 @@ public class Checkout : VersionedEntity<long>
             Quantity = terms.Quantity,
             Coupon = terms.Coupon,
             Customer = terms.Customer,
-            Email = terms.Email,
+            Email = terms.Customer?.Email ?? terms.Email,
+            EmailFixed = terms.Customer is not null || terms.Email is not null,
             Reference = terms.Reference,
             Metadata = JsonSerializer.Serialize(terms.Metadata, s_json),
             State = CheckoutState.Open,

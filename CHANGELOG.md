@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- A payment no longer joins an existing customer through an email nobody proved (BR-58). Before, on a checkout an
+  app opened without a customer, the payer could type any customer's email: the payment joined that customer, and
+  the app, given that customer's id, opened their customer area for the payer. Now:
+  - A checkout an app opens with a customer or an email keeps that email (the customer's own, for a customer); the
+    page shows it with `emailFixed` and a different one answers `400` (FR-CK-36).
+  - On a checkout opened with neither, an email that is already a customer's is emailed a six-digit code, valid for
+    15 minutes and 5 tries; the page shows `emailCodeSent` and `emailCodeTriesLeft`, sends the code to
+    `POST /api/checkouts/{publicId}/email-code`, and loading the card fields or paying answers `409` until then.
+    Giving the details again sends a new code; too many codes to one email answer `429` with `Retry-After`
+    (FR-CK-37).
+
 ## [0.2.3] - 2026-12-17
 
 ### Fixed
