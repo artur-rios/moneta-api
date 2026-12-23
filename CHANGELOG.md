@@ -6,14 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Changed
-
-- `ArturRios.Billing.Stripe.Gateway` 0.4.0: Moneta talks to Stripe at API version `2026-12-16.endive` (was
-  `2026-11-18.endive`). Endive versions after the first only add, and nothing Moneta uses changed. Stripe's webhook
-  events from an endpoint still registered at `2026-11-18.endive` keep being read; move the endpoints in the Stripe
-  Dashboard to `2026-12-16.endive` to match.
-
-## [0.3.0] - 2026-12-18
+## [0.3.0] - 2026-12-23
 
 ### Security
 
@@ -27,6 +20,13 @@ All notable changes to this project are documented here. The format follows
     `POST /api/checkouts/{publicId}/email-code`, and loading the card fields or paying answers `409` until then.
     Giving the details again sends a new code; too many codes to one email answer `429` with `Retry-After`
     (FR-CK-37).
+
+### Changed
+
+- `ArturRios.Billing.Stripe.Gateway` 0.4.0: Moneta talks to Stripe at API version `2026-12-16.endive` (was
+  `2026-11-18.endive`). Endive versions after the first only add, and nothing Moneta uses changed. Stripe's webhook
+  events from an endpoint still registered at `2026-11-18.endive` keep being read; move the endpoints in the Stripe
+  Dashboard to `2026-12-16.endive` to match.
 
 ## [0.2.3] - 2026-12-17
 
