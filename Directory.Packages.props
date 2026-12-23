@@ -29,7 +29,7 @@
   -->
   <ItemGroup>
     <PackageVersion Include="ArturRios.Billing.Gateway" Version="0.3.0" />
-    <PackageVersion Include="ArturRios.Billing.Stripe.Gateway" Version="0.3.0" />
+    <PackageVersion Include="ArturRios.Billing.Stripe.Gateway" Version="0.4.0" />
   </ItemGroup>
   <!--
     EF Core. Relational, Abstractions and Analyzers are listed although no project references them directly: they
