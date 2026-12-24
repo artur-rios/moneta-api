@@ -86,7 +86,7 @@ public class CheckoutTests
 
         // Then
         Assert.Same(customer, checkout.Customer);
-        Assert.Null(checkout.Email);
+        Assert.Equal("Ada@Example.com", checkout.Email);
     }
 
     [UnitFact]
@@ -114,5 +114,144 @@ public class CheckoutTests
         Assert.Equal(((string?)null, (string?)null, (string?)null, (string?)null),
             (checkout.Email, checkout.CustomerName, checkout.TaxNumber, checkout.Reference));
         Assert.Equal("BR", checkout.BillingCountry);
+    }
+
+    // FR-CK-36, FR-CK-37 (BR-58): a payment joins an existing customer only through a proven email.
+
+    private Checkout OpenWith(Customer? customer = null, string? email = null) =>
+        Checkout.Open(Integration.Create(_seller, "App", Guid.NewGuid(), s_now), Terms(PerSeatPrice(), customer, email),
+            s_now);
+
+    [UnitFact]
+    public void GivenAnEmailFromTheApp_WhenACheckoutIsOpened_ThenItsEmailIsFixed()
+    {
+        // When
+        var checkout = OpenWith(email: "ada@example.com");
+
+        // Then
+        Assert.True(checkout.EmailFixed);
+        Assert.True(checkout.KeepsEmail(" ADA@example.com "));
+        Assert.False(checkout.KeepsEmail("eve@example.com"));
+    }
+
+    [UnitFact]
+    public void GivenACustomerFromTheApp_WhenACheckoutIsOpened_ThenItKeepsTheCustomersEmail()
+    {
+        // Given
+        var customer = Customer.Create(_seller, "ada@example.com", "Ada", "BR", "user-42", s_now);
+
+        // When
+        var checkout = OpenWith(customer);
+
+        // Then
+        Assert.Equal(("ada@example.com", true), (checkout.Email, checkout.EmailFixed));
+        Assert.False(checkout.KeepsEmail("eve@example.com"));
+    }
+
+    [UnitFact]
+    public void GivenAFixedEmail_WhenThePageGivesItInAnotherCase_ThenTheAppsEmailStays()
+    {
+        // Given
+        var checkout = OpenWith(email: "ada@example.com");
+
+        // When
+        checkout.SetCustomerDetails("ADA@Example.com", "Ada", "BR", null);
+
+        // Then
+        Assert.Equal("ada@example.com", checkout.Email);
+    }
+
+    [UnitFact]
+    public void GivenNeitherFromTheApp_WhenACheckoutIsOpened_ThenThePageMayGiveAnyEmail()
+    {
+        // When
+        var checkout = OpenWith();
+
+        // Then
+        Assert.False(checkout.EmailFixed);
+        Assert.True(checkout.KeepsEmail("eve@example.com"));
+    }
+
+    [UnitFact]
+    public void GivenACodeSent_WhenTheRightCodeComesBack_ThenTheEmailIsConfirmedAndTheCodeSpent()
+    {
+        // Given
+        var checkout = OpenWith();
+        checkout.SetCustomerDetails("ada@example.com", "Ada", "BR", null);
+        var code = checkout.IssueEmailCode(s_now);
+
+        // When
+        var check = checkout.ConfirmEmail(code, s_now.AddMinutes(14));
+
+        // Then
+        Assert.Equal(EmailCodeChecks.Confirmed, check);
+        Assert.Equal(s_now.AddMinutes(14), checkout.EmailConfirmedAt);
+        Assert.False(checkout.EmailCodeSent);
+        Assert.Matches("^[0-9]{6}$", code);
+    }
+
+    [UnitFact]
+    public void GivenACodeSent_WhenFiveWrongCodesComeBack_ThenTheCodeIsSpent()
+    {
+        // Given
+        var checkout = OpenWith();
+        checkout.SetCustomerDetails("ada@example.com", "Ada", "BR", null);
+        var code = checkout.IssueEmailCode(s_now);
+        var wrong = code == "000000" ? "111111" : "000000";
+
+        // When
+        var checks = Enumerable.Range(0, 5).Select(_ => checkout.ConfirmEmail(wrong, s_now)).ToList();
+
+        // Then
+        Assert.Equal([.. Enumerable.Repeat(EmailCodeChecks.Wrong, 5)], checks);
+        Assert.Equal(EmailCodeChecks.Spent, checkout.ConfirmEmail(code, s_now));
+        Assert.Null(checkout.EmailConfirmedAt);
+    }
+
+    [UnitFact]
+    public void GivenACodeSent_WhenItComesBackAfter15Minutes_ThenItIsSpent()
+    {
+        // Given
+        var checkout = OpenWith();
+        checkout.SetCustomerDetails("ada@example.com", "Ada", "BR", null);
+        var code = checkout.IssueEmailCode(s_now);
+
+        // When
+        var check = checkout.ConfirmEmail(code, s_now.AddMinutes(15));
+
+        // Then
+        Assert.Equal(EmailCodeChecks.Spent, check);
+        Assert.Null(checkout.EmailConfirmedAt);
+    }
+
+    [UnitFact]
+    public void GivenAConfirmedEmail_WhenThePageGivesAnotherEmail_ThenTheConfirmationIsCleared()
+    {
+        // Given
+        var checkout = OpenWith();
+        checkout.SetCustomerDetails("ada@example.com", "Ada", "BR", null);
+        checkout.ConfirmEmail(checkout.IssueEmailCode(s_now), s_now);
+
+        // When
+        checkout.SetCustomerDetails("eve@example.com", "Eve", "BR", null);
+
+        // Then
+        Assert.Null(checkout.EmailConfirmedAt);
+        Assert.False(checkout.EmailCodeSent);
+    }
+
+    [UnitFact]
+    public void GivenAConfirmedEmail_WhenThePageGivesItAgain_ThenItStaysConfirmed()
+    {
+        // Given
+        var checkout = OpenWith();
+        checkout.SetCustomerDetails("ada@example.com", "Ada", "BR", null);
+        checkout.ConfirmEmail(checkout.IssueEmailCode(s_now), s_now);
+
+        // When
+        checkout.SetCustomerDetails("Ada@Example.com", "Ada L.", "BR", null);
+
+        // Then
+        Assert.Equal(s_now, checkout.EmailConfirmedAt);
     }
 }

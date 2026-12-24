@@ -27,6 +27,9 @@ public sealed record CheckoutPageView(
     long? Discount,
     long? Total,
     string? Email,
+    bool EmailFixed,
+    bool EmailCodeSent,
+    int? EmailCodeTriesLeft,
     string? CustomerName,
     string? BillingCountry,
     bool TaxNumberRequired,
@@ -49,7 +52,8 @@ public sealed record CheckoutPageView(
             checkout.Seller.State == SellerState.Suspended, price.Product.Name, price.Product.Description,
             price.Product.Kind, price.Interval, price.TrialDays, price.PerSeat, checkout.Quantity,
             AppPriceView.From(price).Amounts, checkout.Coupon?.Code, checkout.Currency, totals?.Subtotal,
-            totals?.Discount, totals?.Total, checkout.Email ?? checkout.Customer?.Email, checkout.CustomerName,
+            totals?.Discount, totals?.Total, checkout.Email ?? checkout.Customer?.Email, checkout.EmailFixed,
+            checkout.EmailCodeSent, checkout.EmailCodeSent ? checkout.EmailCodeTriesLeft : null, checkout.CustomerName,
             checkout.BillingCountry, checkout.Seller.InvoicesOn, checkout.Seller.CustomerCouponCodes, methods,
             checkout.FailureCode, checkout.SuccessUrl, checkout.CancelUrl, checkout.ExpiresAt);
     }

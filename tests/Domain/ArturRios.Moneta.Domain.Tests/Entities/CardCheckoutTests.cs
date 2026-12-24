@@ -71,7 +71,8 @@ public class CardCheckoutTests
 
         // Then
         Assert.True(set);
-        Assert.Equal((currency, (long?)total, "Ada@Example.com", "Ada", country),
+        // The app gave the email, so it stays as the app wrote it (FR-CK-36).
+        Assert.Equal((currency, (long?)total, "ada@example.com", "Ada", country),
             (checkout.Currency, checkout.Total, checkout.Email, checkout.CustomerName, checkout.BillingCountry));
     }
 

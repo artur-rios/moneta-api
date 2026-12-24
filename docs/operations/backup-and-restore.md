@@ -13,7 +13,10 @@ holds and backs up as its own item (`vars`).
 > **Owner's task.** Test the restore once, end to end, before the first release, and record the date here. Until
 > then this procedure is written but unproven.
 >
-> Restore last tested: *not yet*.
+> Restore last tested: 2026-12-23, data-level. The night's `postgres-moneta-api-production-db-1.sql.gz` was
+> restored into a throwaway PostgreSQL 19 container on the Application Server, with no network, and every table's
+> row count matched the live database's. Starting the API on it, and so reading its credentials with the secrets
+> key, was not part of it.
 
 ## Nightly backup
 

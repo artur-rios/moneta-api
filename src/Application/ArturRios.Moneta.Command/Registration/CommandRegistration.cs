@@ -156,6 +156,8 @@ public static class CommandRegistration
         services.AddScoped<IValidator<SetCheckoutCustomerCommand>, SetCheckoutCustomerCommandValidator>();
         services.AddScoped<ICommandHandlerAsync<SetCheckoutCustomerCommand, CheckoutPageCommandOutput>,
             SetCheckoutCustomerCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<ConfirmCheckoutEmailCommand, CheckoutPageCommandOutput>,
+            ConfirmCheckoutEmailCommandHandler>();
         services.AddScoped<ICommandHandlerAsync<ApplyCheckoutCouponCommand, CheckoutPageCommandOutput>,
             ApplyCheckoutCouponCommandHandler>();
         services.AddScoped<ICommandHandlerAsync<RemoveCheckoutCouponCommand, CheckoutPageCommandOutput>,

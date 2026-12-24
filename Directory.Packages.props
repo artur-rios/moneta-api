@@ -29,7 +29,7 @@
   -->
   <ItemGroup>
     <PackageVersion Include="ArturRios.Billing.Gateway" Version="0.3.0" />
-    <PackageVersion Include="ArturRios.Billing.Stripe.Gateway" Version="0.3.0" />
+    <PackageVersion Include="ArturRios.Billing.Stripe.Gateway" Version="0.4.0" />
   </ItemGroup>
   <!--
     EF Core. Relational, Abstractions and Analyzers are listed although no project references them directly: they
@@ -63,8 +63,8 @@
   <ItemGroup>
     <PackageVersion Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.21.0-beta.1" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
   </ItemGroup>
   <!--
     Test-only packages. SSH.NET is pinned rather than referenced: Testcontainers pulls it in for its SSH transport,
