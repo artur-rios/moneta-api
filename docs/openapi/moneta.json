@@ -3241,7 +3241,7 @@
         "tags": [
           "CheckoutPage"
         ],
-        "summary": "Pays with the card the fields gave. 200 when paid; 202 while the bank asks the customer to confirm (with the\nstep for the widget) or the company has not settled; 402 when the card was declined, or a card issued in\nBrazil was used on a USD checkout; 503 when the company did not act. A declined checkout may be tried again\nwith new card fields until it expires.",
+        "summary": "Pays with the card the fields gave, or, with `method` set to `ManualPix`, starts a manual Pix payment.\nBy card: 200 when paid; 202 while the bank asks the customer to confirm (with the step for the widget) or\nthe company has not settled; 402 when the card was declined, or a card issued in Brazil was used on a USD\ncheckout; 503 when the company did not act. A declined checkout may be tried again with new card fields\nuntil it expires. By manual Pix: 202, and `checkout.manualPix` has the Pix code to show as a QR code\nand as text to copy; the checkout is Processing until a member of the seller confirms the payment (Paid) or\nrejects it (Failed, with the failure code `manual_pix_rejected`, and it may be paid again). 409 when\n`checkout.manualPixOffered` is false, or for a method that is not taken yet; 403 when the seller cannot\ntake payments.",
         "operationId": "CheckoutPage_Pay",
         "parameters": [
           {
@@ -7241,6 +7241,270 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ManualPixCommandOutputDataOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "UiToken": [ ]
+          }
+        ]
+      }
+    },
+    "/api/sellers/{sellerId}/manual-pix-payments": {
+      "get": {
+        "tags": [
+          "ManualPixPayments"
+        ],
+        "summary": "The Pending manual Pix payments, the one waiting longest first, each with its amount, the reference its\nPix code carries, its customer and product, and where its checkout stands: confirming one whose checkout is\nExpired or Canceled starts nothing, and the money must then be returned outside Moneta. At most 200 are\nlisted, and `more` says when others wait behind them. Any member, of a suspended seller too; payments\nstarted before manual Pix was turned off are still listed.",
+        "operationId": "ManualPixPayments_List",
+        "parameters": [
+          {
+            "name": "sellerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentsQueryOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentsQueryOutputDataOutput"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentsQueryOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentsQueryOutputDataOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentsQueryOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentsQueryOutputDataOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "UiToken": [ ]
+          }
+        ]
+      }
+    },
+    "/api/sellers/{sellerId}/manual-pix-payments/{id}/confirm": {
+      "post": {
+        "tags": [
+          "ManualPixPayments"
+        ],
+        "summary": "Confirms that the money arrived: the payment succeeds and its checkout is Paid, with the subscription or\nthe paid bill and the events of any paid checkout. When the checkout had already expired or been canceled,\nthe confirmation is recorded and nothing else happens: `payment.returnOutsideMoneta` is true and the\nmoney must be returned to the customer outside Moneta, which never refunds a manual Pix payment itself.\nOwners and Admins of an active seller: 403 for a Viewer or a suspended seller. 404 when the seller has no\nmanual Pix payment with that identifier; 409 when it was already confirmed or rejected, or changed while\nthis was answered. Nothing changes on a 403, 404 or 409.",
+        "operationId": "ManualPixPayments_Confirm",
+        "parameters": [
+          {
+            "name": "sellerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "UiToken": [ ]
+          }
+        ]
+      }
+    },
+    "/api/sellers/{sellerId}/manual-pix-payments/{id}/reject": {
+      "post": {
+        "tags": [
+          "ManualPixPayments"
+        ],
+        "summary": "Rejects a payment whose money did not arrive: the payment fails, and its checkout is Failed with the\nfailure code `manual_pix_rejected`, so the customer may pay again until it expires. A checkout that had\nalready expired or been canceled stays as it is. Same callers and refusals as the confirmation.",
+        "operationId": "ManualPixPayments_Reject",
+        "parameters": [
+          {
+            "name": "sellerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPixPaymentCommandOutputDataOutput"
                 }
               }
             }
@@ -13453,6 +13717,19 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "manualPixOffered": {
+            "type": "boolean"
+          },
+          "manualPix": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManualPixChargeView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -15732,6 +16009,28 @@
         },
         "additionalProperties": false
       },
+      "ManualPixChargeView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
       "ManualPixCommandOutput": {
         "type": "object",
         "properties": {
@@ -15792,6 +16091,202 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ManualPixCommandOutput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManualPixPaymentCommandOutput": {
+        "required": [
+          "payment"
+        ],
+        "type": "object",
+        "properties": {
+          "payment": {
+            "$ref": "#/components/schemas/ManualPixPaymentView"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManualPixPaymentCommandOutputDataOutput": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "errors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "success": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManualPixPaymentCommandOutput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManualPixPaymentView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/PaymentState"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "settledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "customerEmail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "productName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checkoutState": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckoutState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checkoutExpiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "returnOutsideMoneta": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManualPixPaymentsQueryOutput": {
+        "type": "object",
+        "properties": {
+          "payments": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ManualPixPaymentView"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManualPixPaymentsQueryOutputDataOutput": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "errors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "success": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManualPixPaymentsQueryOutput"
               },
               {
                 "type": "null"
@@ -16512,6 +17007,16 @@
       "PayCheckoutCommand": {
         "type": "object",
         "properties": {
+          "method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "entryToken": {
             "type": [
               "null",
@@ -19720,6 +20225,9 @@
     },
     {
       "name": "ManualPix"
+    },
+    {
+      "name": "ManualPixPayments"
     },
     {
       "name": "Me"

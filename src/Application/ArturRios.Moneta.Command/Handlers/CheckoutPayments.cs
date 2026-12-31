@@ -34,7 +34,8 @@ public sealed record CardOutcome(string? Message, string? Error, string? Custome
 /// <summary>
 ///     UC-20 steps 6 to 13: a checkout is paid by card at the account its card fields were loaded from. The payment is
 ///     written, with its idempotency key, before the company is called (FR-GW-06); the company's answer is recorded
-///     after it, and a paid checkout is completed in one transaction (FR-CK-22 – FR-CK-25, FR-CK-35).
+///     after it, and a paid checkout is completed in one transaction (FR-CK-22 – FR-CK-25, FR-CK-35). Manual Pix
+///     (UC-24, <see cref="ManualPixPayments" />) starts, completes and fails a checkout through the same three steps.
 /// </summary>
 public sealed class CheckoutPayments(
     CheckoutPages pages,
@@ -51,21 +52,12 @@ public sealed class CheckoutPayments(
     TimeProvider clock)
 {
     /// <summary>The checkout's customer, or the seller's customer with its email (FR-CU-01), ignoring case.</summary>
-    public async Task<Customer?> FindCustomerAsync(Checkout checkout, CancellationToken cancellationToken) =>
-        checkout.Customer is not null || checkout.Email is null
-            ? checkout.Customer
-            : await FindCustomerAsync(checkout.Seller, checkout.Email, cancellationToken);
+    public Task<Customer?> FindCustomerAsync(Checkout checkout, CancellationToken cancellationToken) =>
+        pages.CustomerAsync(checkout, cancellationToken);
 
     /// <summary>The seller's live customer with <paramref name="email" />, ignoring case (FR-CU-01).</summary>
-    public Task<Customer?> FindCustomerAsync(Seller seller, string email, CancellationToken cancellationToken)
-    {
-        var sellerId = seller.Id;
-        var normalized = Customer.Normalize(email);
-
-        return customers.Query()
-            .FirstOrDefaultAsync(x => x.SellerId == sellerId && x.NormalizedEmail == normalized && x.DeletedAt == null,
-                cancellationToken);
-    }
+    public Task<Customer?> FindCustomerAsync(Seller seller, string email, CancellationToken cancellationToken) =>
+        pages.CustomerAsync(seller, email, cancellationToken);
 
     /// <summary>
     ///     FR-CK-37, BR-58: the page gave a customer's email the app did not vouch for, and its code has not come back,
@@ -76,9 +68,7 @@ public sealed class CheckoutPayments(
         await FindCustomerAsync(checkout, cancellationToken) is not null;
 
     /// <summary>FR-CK-25: a plan's trial, once per customer and product.</summary>
-    public static bool TrialAvailable(Checkout checkout, Customer? customer) =>
-        checkout.Price.Product.Kind == ProductKind.Plan && checkout.Price.TrialDays > 0 &&
-        customer?.HadTrialOf(checkout.Price.Product.Id) != true;
+    public static bool TrialAvailable(Checkout checkout, Customer? customer) => checkout.TrialAvailableTo(customer);
 
     /// <summary>
     ///     FR-CK-11: a one-off product is paid; a plan saves its card, without a charge in its trial or when nothing is
@@ -146,46 +136,14 @@ public sealed class CheckoutPayments(
 
         var now = clock.GetUtcNow();
         var existing = await FindCustomerAsync(checkout, cancellationToken);
-        var customer = existing ?? Customer.Create(checkout.Seller, checkout.Email!, checkout.CustomerName!,
-            checkout.BillingCountry!, checkout.Reference, now, checkout.BillingCountry == "BR" ? checkout.TaxNumber : null);
+        var customer = existing ?? NewCustomer(checkout, now);
         var mode = ModeFor(checkout, customer);
         var trial = mode == CardEntryModes.Save && TrialAvailable(checkout, customer);
-        var previous = checkout.Bill is { State: BillState.Open } open ? open : null;
         var bill = trial ? null : Bill.ForCheckout(checkout, customer, now);
         var payment = bill is { Total: > 0 } ? Payment.Start(bill, checkout.PaymentAccount!, checkout.AttemptKey!.Value, now) : null;
         var customerToken = free ? null : await CustomerTokenAsync(existing, checkout.PaymentAccount!, cancellationToken);
 
-        // The checkout is claimed: of two payments at once, one saves and the other's stamp no longer matches.
-        var claimed = await transactions.RunAsync(async () =>
-        {
-            if (existing is null && !(await customers.CreateAsync(customer, CancellationToken.None)).Success)
-            {
-                return false;
-            }
-
-            if (bill is not null && !(await bills.CreateAsync(bill, CancellationToken.None)).Success)
-            {
-                return false;
-            }
-
-            if (payment is not null && !(await payments.CreateAsync(payment, CancellationToken.None)).Success)
-            {
-                return false;
-            }
-
-            previous?.Void();
-            checkout.Resolve(customer);
-            checkout.Process();
-
-            if (bill is not null)
-            {
-                checkout.Bills(bill);
-            }
-
-            return (await checkouts.UpdateAsync(checkout, CancellationToken.None)).Success;
-        }, cancellationToken);
-
-        if (!claimed)
+        if (!await ClaimAsync(checkout, customer, existing is null, bill, payment, x => x.Process(), cancellationToken))
         {
             return CardOutcome.Failed(CheckoutPageMessages.NotPayable);
         }
@@ -207,6 +165,53 @@ public sealed class CheckoutPayments(
         }, CancellationToken.None);
 
         return await SettleAsync(checkout, payment, trial, result, reading: false);
+    }
+
+    /// <summary>FR-CK-22: the seller's new customer for a checkout whose email is no customer's yet, with the app's reference.</summary>
+    internal static Customer NewCustomer(Checkout checkout, DateTimeOffset now) => Customer.Create(checkout.Seller,
+        checkout.Email!, checkout.CustomerName!, checkout.BillingCountry!, checkout.Reference, now,
+        checkout.BillingCountry == "BR" ? checkout.TaxNumber : null);
+
+    /// <summary>
+    ///     A payment starts on the checkout, whatever its method: the customer when <paramref name="created" />, the
+    ///     bill and the payment are saved, an earlier attempt's open bill is void, and <paramref name="begin" /> sets
+    ///     what the checkout now waits for. The checkout is claimed: of two payments at once, one saves and the
+    ///     other's stamp no longer matches.
+    /// </summary>
+    /// <returns><see langword="false" />, saving nothing, when another request changed the checkout meanwhile.</returns>
+    internal Task<bool> ClaimAsync(Checkout checkout, Customer customer, bool created, Bill? bill, Payment? payment,
+        Action<Checkout> begin, CancellationToken cancellationToken)
+    {
+        var previous = checkout.Bill is { State: BillState.Open } open ? open : null;
+
+        return transactions.RunAsync(async () =>
+        {
+            if (created && !(await customers.CreateAsync(customer, CancellationToken.None)).Success)
+            {
+                return false;
+            }
+
+            if (bill is not null && !(await bills.CreateAsync(bill, CancellationToken.None)).Success)
+            {
+                return false;
+            }
+
+            if (payment is not null && !(await payments.CreateAsync(payment, CancellationToken.None)).Success)
+            {
+                return false;
+            }
+
+            previous?.Void();
+            checkout.Resolve(customer);
+            begin(checkout);
+
+            if (bill is not null)
+            {
+                checkout.Bills(bill);
+            }
+
+            return (await checkouts.UpdateAsync(checkout, CancellationToken.None)).Success;
+        }, cancellationToken);
     }
 
     /// <summary>Step 8: the customer is back from their bank's step; the confirmation is read back (FR-GW-17).</summary>
@@ -490,9 +495,23 @@ public sealed class CheckoutPayments(
     private async Task<CardOutcome> DeclineAsync(Checkout checkout, Payment? payment, string? code,
         string? companyReference, DateTimeOffset now)
     {
-        await transactions.RunAsync(async () =>
+        await FailAsync(checkout, code, () => payment?.Fail(PaymentFailureKind.Decline, code, companyReference, now));
+
+        return CardOutcome.Failed(code == GatewayErrorCodes.CardCurrencyMismatch
+            ? CheckoutPageMessages.CardCurrencyMismatch
+            : CheckoutPageMessages.Declined);
+    }
+
+    /// <summary>
+    ///     A checkout's payment failed, whatever its method: <paramref name="settle" /> records it on the payment, the
+    ///     checkout is Failed with <paramref name="code" />, from which the customer may try again until it expires
+    ///     (FR-CK-21), and the app is told in the same save (FR-EV-05).
+    /// </summary>
+    /// <returns><see langword="false" /> when another change to the checkout was saved first.</returns>
+    internal Task<bool> FailAsync(Checkout checkout, string? code, Action settle) =>
+        transactions.RunAsync(async () =>
         {
-            payment?.Fail(PaymentFailureKind.Decline, code, companyReference, now);
+            settle();
             checkout.Fail(code);
 
             // The recorder adds the event to this save (FR-EV-01).
@@ -501,17 +520,16 @@ public sealed class CheckoutPayments(
             return (await checkouts.UpdateAsync(checkout, CancellationToken.None)).Success;
         }, CancellationToken.None);
 
-        return CardOutcome.Failed(code == GatewayErrorCodes.CardCurrencyMismatch
-            ? CheckoutPageMessages.CardCurrencyMismatch
-            : CheckoutPageMessages.Declined);
-    }
-
     /// <summary>
     ///     Steps 9 to 13: the card is saved, the subscription starts or the bill is paid, the coupon counts a use, and the
     ///     app is told (FR-CK-23 – FR-CK-25, FR-CK-35, FR-CP-07).
     /// </summary>
-    private async Task<CardOutcome> CompleteAsync(Checkout checkout, Payment? payment, bool trial, SavedMethod? saved,
-        string? companyReference)
+    /// <param name="confirmedBy">
+    ///     UC-24 step 7: the member who confirmed a manual Pix payment by hand, recorded with it in the same save
+    ///     (FR-CK-20, FR-RP-04); none for a payment its company settled.
+    /// </param>
+    internal async Task<CardOutcome> CompleteAsync(Checkout checkout, Payment? payment, bool trial, SavedMethod? saved,
+        string? companyReference, Guid? confirmedBy = null)
     {
         var now = clock.GetUtcNow();
         var customer = checkout.Customer!;
@@ -547,7 +565,17 @@ public sealed class CheckoutPayments(
             }
 
             bill?.MarkPaid(now);
-            payment?.Succeed(companyReference, now, card);
+
+            if (payment is not null && confirmedBy is { } member)
+            {
+                payment.Confirm(member, now);
+                payment.RecordSettlement(member, now);
+            }
+            else
+            {
+                payment?.Succeed(companyReference, now, card);
+            }
+
             checkout.Coupon?.CountUse();
             checkout.Paid(subscription, bill);
 

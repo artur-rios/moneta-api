@@ -63,10 +63,13 @@ public class CheckoutPageCommandHandlerTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private CheckoutPages Pages() => new(_checkouts, _orders, _clock);
+    private CheckoutPages Pages() => new(_checkouts, _orders, new AsyncFakeRepository<ManualPix, long>(), _customers, _clock);
 
     private CheckoutPayments Payments() => new(Pages(), _checkouts, _customers, _methods, _subscriptions, _bills,
         _payments, new AccountGateways(_gateway), _events, new TestLinks(), new TestTransactions(), _clock);
+
+    private ManualPixPayments ManualPix() =>
+        new(Pages(), Payments(), _payments, _checkouts, new TestTransactions(), _clock);
 
     private async Task<Checkout> OpenAsync(ProductKind kind = ProductKind.Plan, int? trial = null, long? usd = 300,
         Coupon? coupon = null, string? email = "ada@example.com", bool details = true, string country = "BR")
@@ -108,7 +111,7 @@ public class CheckoutPageCommandHandlerTests
     }
 
     private Task<DataOutput<CheckoutPageCommandOutput?>> Pay(Checkout checkout, string? token = Token) =>
-        new PayCheckoutCommandHandler(Pages(), Payments())
+        new PayCheckoutCommandHandler(Pages(), Payments(), ManualPix())
             .HandleAsync(new PayCheckoutCommand { CheckoutId = checkout.PublicId, EntryToken = token }, Ct);
 
     private Task<DataOutput<CheckoutPageCommandOutput?>> Refresh(Checkout checkout) =>

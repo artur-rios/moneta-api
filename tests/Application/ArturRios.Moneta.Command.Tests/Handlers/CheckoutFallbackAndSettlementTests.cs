@@ -76,10 +76,13 @@ public class CheckoutFallbackAndSettlementTests
         return account;
     }
 
-    private CheckoutPages Pages() => new(_checkouts, _orders, _clock);
+    private CheckoutPages Pages() => new(_checkouts, _orders, new AsyncFakeRepository<ManualPix, long>(), _customers, _clock);
 
     private CheckoutPayments Payments() => new(Pages(), _checkouts, _customers, _methods, _subscriptions, _bills,
         _payments, _gateways, _events, new TestLinks(), new TestTransactions(), _clock);
+
+    private ManualPixPayments ManualPix() =>
+        new(Pages(), Payments(), _payments, _checkouts, new TestTransactions(), _clock);
 
     private Renewals Renewals() => new(_subscriptions, _bills, _payments, new AsyncFakeRepository<OutgoingEmail, long>(),
         _gateways, _events, new RecordingOutbox(), new TestLinks(), new TestTransactions(), _clock,
@@ -106,7 +109,7 @@ public class CheckoutFallbackAndSettlementTests
             .HandleAsync(new PrepareCardEntryCommand { CheckoutId = checkout.PublicId }, Ct);
 
     private Task<DataOutput<CheckoutPageCommandOutput?>> Pay(Checkout checkout) =>
-        new PayCheckoutCommandHandler(Pages(), Payments())
+        new PayCheckoutCommandHandler(Pages(), Payments(), ManualPix())
             .HandleAsync(new PayCheckoutCommand { CheckoutId = checkout.PublicId, EntryToken = Token }, Ct);
 
     private async Task<DataOutput<CheckoutPageCommandOutput?>> EnterAndPayAsync(Checkout checkout)

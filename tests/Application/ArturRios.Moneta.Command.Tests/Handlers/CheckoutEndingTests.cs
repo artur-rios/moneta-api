@@ -62,10 +62,13 @@ public class CheckoutEndingTests
 
     private FakePaymentGateway Gateway => _gateways.For(_account);
 
-    private CheckoutPages Pages() => new(_checkouts, _orders, _clock);
+    private CheckoutPages Pages() => new(_checkouts, _orders, new AsyncFakeRepository<ManualPix, long>(), _customers, _clock);
 
     private CheckoutPayments Payments() => new(Pages(), _checkouts, _customers, _methods, _subscriptions, _bills,
         _payments, _gateways, _events, new TestLinks(), new TestTransactions(), _clock);
+
+    private ManualPixPayments ManualPix() =>
+        new(Pages(), Payments(), _payments, _checkouts, new TestTransactions(), _clock);
 
     private Renewals Renewals() => new(_subscriptions, _bills, _payments, new AsyncFakeRepository<OutgoingEmail, long>(),
         _gateways, _events, new RecordingOutbox(), new TestLinks(), new TestTransactions(), _clock,
@@ -100,7 +103,7 @@ public class CheckoutEndingTests
         var entry = await new PrepareCardEntryCommandHandler(Pages(), Payments(), _gateways)
             .HandleAsync(new PrepareCardEntryCommand { CheckoutId = checkout.PublicId }, Ct);
         Assert.True(entry.Success, string.Join(", ", entry.Errors));
-        var paid = await new PayCheckoutCommandHandler(Pages(), Payments())
+        var paid = await new PayCheckoutCommandHandler(Pages(), Payments(), ManualPix())
             .HandleAsync(new PayCheckoutCommand { CheckoutId = checkout.PublicId, EntryToken = EntryToken }, Ct);
         Assert.Equal([CheckoutPageMessages.NeedsCustomer], paid.Messages);
         _events.Recorded.Clear();

@@ -15,10 +15,13 @@ public class CheckoutPageQueryHandlerTests
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 14, 12, 0, 0, TimeSpan.Zero));
     private readonly AsyncFakeRepository<Checkout, long> _checkouts = new();
     private readonly AsyncFakeRepository<PaymentOrderEntry, long> _orders = new();
+    private readonly AsyncFakeRepository<ManualPix, long> _manualPixes = new();
+    private readonly AsyncFakeRepository<Customer, long> _customers = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private GetCheckoutPageQueryHandler Handler() => new(new CheckoutPages(_checkouts, _orders, _clock));
+    private GetCheckoutPageQueryHandler Handler() =>
+        new(new CheckoutPages(_checkouts, _orders, _manualPixes, _customers, _clock));
 
     private async Task<Checkout> OpenAsync()
     {

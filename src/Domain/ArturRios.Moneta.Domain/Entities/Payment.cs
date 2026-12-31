@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ArturRios.Data.Relational.Core.Entities;
 using ArturRios.Moneta.Domain.Enums;
 
@@ -5,10 +6,14 @@ namespace ArturRios.Moneta.Domain.Entities;
 
 /// <summary>
 ///     One attempt to pay a bill at a company (System Requirements Document §4.11). It is written before the company is
-///     called, with the idempotency key sent to it (FR-GW-06).
+///     called, with the idempotency key sent to it (FR-GW-06). A manual Pix payment (UC-24) is at no company: it is
+///     Pending from the moment the customer is shown the seller's BR Code until a member confirms or rejects it
+///     (FR-CK-20, BR-15), and <see cref="CompanyReference" /> holds the reference that code carries.
 /// </summary>
 public class Payment : Entity<long>
 {
+    private static readonly JsonSerializerOptions s_json = new(JsonSerializerDefaults.Web);
+
     public Guid PublicId { get; init; } = Guid.NewGuid();
 
     public long BillId { get; init; }
@@ -39,7 +44,8 @@ public class Payment : Entity<long>
 
     public int Attempt { get; init; }
 
-    public Guid? ConfirmedBy { get; init; }
+    /// <summary>Manual Pix only: the member who confirmed or rejected it (FR-CK-20).</summary>
+    public Guid? ConfirmedBy { get; private set; }
 
     public DateTimeOffset CreatedAt { get; init; }
 
@@ -47,9 +53,18 @@ public class Payment : Entity<long>
 
     /// <summary>
     ///     Set when the payment succeeded for a checkout that had already expired or been canceled: it is refunded in
-    ///     full automatically (FR-CK-30).
+    ///     full automatically (FR-CK-30), unless it is a manual Pix payment, which the seller returns outside Moneta
+    ///     (FR-CK-31, FR-RF-14).
     /// </summary>
     public DateTimeOffset? RefundDueAt { get; private set; }
+
+    public bool IsManualPix => Method == PaymentKind.ManualPix;
+
+    /// <summary>
+    ///     FR-CK-31: a manual Pix payment confirmed after its checkout ended, which paid for nothing: the seller has the
+    ///     money and must return it outside Moneta, for as long as no refund of it is recorded.
+    /// </summary>
+    public bool ReturnOutsideMoneta => IsManualPix && RefundDueAt is not null && Refundable > 0;
 
     /// <summary>Its refunds, failed ones included (§4.12).</summary>
     public List<Refund> Refunds { get; init; } = [];
@@ -121,6 +136,77 @@ public class Payment : Entity<long>
         Attempt = attempt,
         CreatedAt = now
     };
+
+    /// <summary>
+    ///     UC-24 step 3: the customer chose manual Pix on a checkout. Pending, at no account, with a key of its own and
+    ///     the <paramref name="reference" /> its BR Code carries, by which the seller finds the money in their bank.
+    /// </summary>
+    public static Payment ByManualPix(Bill bill, string reference, DateTimeOffset now) => new()
+    {
+        Bill = bill,
+        Method = PaymentKind.ManualPix,
+        CompanyReference = reference,
+        IdempotencyKey = Guid.NewGuid(),
+        Amount = bill.Total,
+        State = PaymentState.Pending,
+        Attempt = 1,
+        CreatedAt = now
+    };
+
+    /// <summary>UC-24 AF-02: why a manual Pix payment failed: the seller did not find the money.</summary>
+    public const string RejectedReason = "manual_pix_rejected";
+
+    /// <summary>UC-24 step 7: <paramref name="member" /> found the money in the seller's bank account.</summary>
+    public void Confirm(Guid member, DateTimeOffset now)
+    {
+        Succeed(null, now);
+        ConfirmedBy = member;
+    }
+
+    /// <summary>
+    ///     UC-24 AF-06 (FR-CK-31): <paramref name="member" /> found the money after the checkout expired or was
+    ///     canceled. The confirmation is recorded and the money is owed back, by the seller, outside Moneta.
+    /// </summary>
+    public void ConfirmLate(Guid member, DateTimeOffset now)
+    {
+        SucceedLate(null, now);
+        ConfirmedBy = member;
+    }
+
+    /// <summary>UC-24 AF-02: <paramref name="member" /> did not find the money.</summary>
+    public void Reject(Guid member, DateTimeOffset now)
+    {
+        State = PaymentState.Failed;
+        FailureReason = RejectedReason;
+        SettledAt = now;
+        ConfirmedBy = member;
+    }
+
+    /// <summary>
+    ///     A member's confirmation or rejection of a manual Pix payment in the seller's change history (FR-RP-04), once
+    ///     it is made.
+    /// </summary>
+    public void RecordSettlement(Guid actor, DateTimeOffset now)
+    {
+        var seller = Bill.Seller;
+        seller.Changes.Add(new ChangeEntry
+        {
+            Seller = seller,
+            Actor = actor,
+            RecordKind = ChangeRecordKind.ManualPixPayment,
+            RecordId = PublicId,
+            Before = JsonSerializer.Serialize(new { state = PaymentState.Pending.ToString() }, s_json),
+            After = JsonSerializer.Serialize(new
+            {
+                state = State.ToString(),
+                amount = Amount,
+                currency = Bill.Currency,
+                reference = CompanyReference,
+                returnOutsideMoneta = ReturnOutsideMoneta
+            }, s_json),
+            At = now
+        });
+    }
 
     /// <summary>UC-30: the attempt number of a payment the customer makes themselves, which is never a retry.</summary>
     public const int CustomerAttempt = 0;

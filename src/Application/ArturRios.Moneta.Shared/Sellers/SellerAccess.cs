@@ -61,6 +61,7 @@ public class SellerAccess(
         SellerPermission.ManageSettings => role is MemberRole.Owner or MemberRole.Admin,
         SellerPermission.ManagePaymentAccounts => role == MemberRole.Owner,
         SellerPermission.ManageManualPixAndInvoices => role == MemberRole.Owner,
+        SellerPermission.ConfirmManualPixPayments => role is MemberRole.Owner or MemberRole.Admin,
         SellerPermission.ManageCatalogue => role is MemberRole.Owner or MemberRole.Admin,
         SellerPermission.ManageIntegrations => role is MemberRole.Owner or MemberRole.Admin,
         SellerPermission.ManageSubscriptions => role is MemberRole.Owner or MemberRole.Admin,

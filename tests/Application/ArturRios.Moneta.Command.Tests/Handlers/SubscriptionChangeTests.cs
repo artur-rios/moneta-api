@@ -149,7 +149,8 @@ public class SubscriptionChangeTests
     }
 
     private Task SettleAsync() =>
-        new SettlePaymentsJob(new CheckoutPayments(new CheckoutPages(_checkouts, _orders, _clock), _checkouts,
+        new SettlePaymentsJob(new CheckoutPayments(new CheckoutPages(_checkouts, _orders,
+                new AsyncFakeRepository<ManualPix, long>(), _customers, _clock), _checkouts,
                 _customers, _methods, _subscriptions, _bills, _payments, _gateways, _events, new TestLinks(),
                 new TestTransactions(), _clock),
             new Renewals(_subscriptions, _bills, _payments, new AsyncFakeRepository<OutgoingEmail, long>(),

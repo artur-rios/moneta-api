@@ -126,10 +126,12 @@ public sealed class Refunds(
 
     /// <summary>
     ///     FR-CK-30: the payments confirmed after their checkout ended, not yet refunded by Moneta. One whose refund the
-    ///     company refused is left to the seller.
+    ///     company refused is left to the seller, and so is every manual Pix payment, which no company took: Moneta
+    ///     never refunds one itself (FR-CK-31, FR-RF-14).
     /// </summary>
     public async Task<IReadOnlyList<Payment>> OwedAsync(int batchSize, CancellationToken cancellationToken) =>
         await Loaded().Where(x => x.RefundDueAt != null && x.State == PaymentState.Succeeded &&
+                                  x.Method != PaymentKind.ManualPix &&
                                   !x.Refunds.Any(r => r.Kind == RefundKind.Automatic))
             .OrderBy(x => x.RefundDueAt).Take(batchSize).ToListAsync(cancellationToken);
 

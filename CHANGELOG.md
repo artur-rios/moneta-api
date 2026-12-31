@@ -9,8 +9,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Turning manual Pix on and off (UC-11, FR-PA-14, moneta-docs#12), for a seller's Owners: an Admin or a Viewer may
-  read it and is answered `403` to a change, and so is anyone while the seller is suspended. Nothing offers manual
-  Pix on a checkout yet (UC-24).
+  read it and is answered `403` to a change, and so is anyone while the seller is suspended. A checkout offers it
+  as the next entry says (UC-24).
   - `GET /api/sellers/{sellerId}/manual-pix`, for any member, of a suspended seller too, answers `on`, `pixKey`,
     `receiverName` and `receiverCity`; a seller that never turned it on is off, with the other three `null`.
   - `PUT /api/sellers/{sellerId}/manual-pix` with `pixKey`, `receiverName` and `receiverCity` turns it on, or
@@ -24,6 +24,43 @@ All notable changes to this project are documented here. The format follows
   - Each change is kept in the change history as a `PaymentAccount` change of the seller, with `manualPix` before
     and after.
   - A new table, `manual_pix`, one row per seller at most (migration `AddManualPix`).
+- Paying a checkout by manual Pix, and confirming or rejecting the payment by hand (UC-24, FR-CK-19, FR-CK-20,
+  FR-CK-31, moneta-docs#25). No company is called: the customer pays to the seller's own Pix key, and the payment
+  counts only once an Owner or Admin confirms it.
+  - The checkout page (`GET /api/checkouts/{publicId}` and every answer that carries the page) has
+    `manualPixOffered`: true when the seller's manual Pix is on, the currency is BRL, no active account is in the
+    seller's Pix order for BRL, the seller is not suspended, the checkout can still be paid and money is due now
+    (not with a trial the customer can still have, nor a total of zero). It is not one of `methods`, which stay the
+    methods a payment account takes.
+  - `POST /api/checkouts/{publicId}/payments` takes `method`: `Card`, which is also what leaving it out means, or
+    `ManualPix`. With `ManualPix` it answers `202`, the checkout is `Processing`, and `checkout.manualPix` has
+    `code`, `reference` and `amount`: the code is the BR Code, to show as a QR code and as text to copy, with the
+    seller's key, the amount and a reference of 10 letters and digits the API generates. The receiver's name and
+    city are written in it without accents, as the standard's character set asks. `409` when `manualPixOffered`
+    is false, and for `Pix`, `PixAutomatico` and `PayPal`, which no release takes yet; `403` when the seller is
+    suspended; the email code of FR-CK-37 is asked first, as for a card.
+  - `GET /api/sellers/{sellerId}/manual-pix-payments`, for any member, of a suspended seller too, lists the
+    `Pending` manual Pix payments, the one waiting longest first (at most 200, with `more`): `id`, `amount`,
+    `currency`, `reference`, the customer, the product, and `checkoutState` with `checkoutExpiresAt`. A payment
+    started before manual Pix was turned off is still listed, and still confirmed or rejected.
+  - `POST /api/sellers/{sellerId}/manual-pix-payments/{id}/confirm` and `.../reject`, for the Owners and Admins of
+    an active seller. Confirmed, the payment is `Succeeded` and the checkout `Paid`, with the subscription (which
+    has no default payment method) or the paid bill, and the events of any paid checkout. Rejected, the payment
+    is `Failed` and the checkout `Failed` with the failure code `manual_pix_rejected`, the app is sent
+    `checkout.failed`, and the customer may pay again until the checkout expires. `403` for a Viewer or a suspended
+    seller, `404` when the seller has no manual Pix payment with that identifier, `409` when it was already
+    confirmed or rejected, or changed while this was answered: of two answers at once one is kept. Nothing changes
+    on a `403`, `404` or `409`.
+  - A checkout that expires or is canceled while it waits leaves the payment `Pending`. Confirmed then, the payment
+    is `Succeeded` and recorded as owed back, the answer has `payment.returnOutsideMoneta` true and the message
+    says the money must be returned to the customer outside Moneta; the checkout stays as it ended, nothing is
+    created and no event is sent. Moneta never refunds a manual Pix payment itself. Recording that the money was
+    returned (FR-RF-07) is not built yet.
+  - Each confirmation and rejection is kept in the change history as a `ManualPixPayment` change, with the member,
+    the payment's state before and after, its amount and its reference.
+  - The `payment` table gains two check constraints (a manual Pix payment has no payment account, and leaves
+    `Pending` only with the member who answered it) and an index of the manual Pix payments still `Pending`
+    (migration `AddManualPixPayments`).
 
 ## [0.3.0] - 2026-12-23
 

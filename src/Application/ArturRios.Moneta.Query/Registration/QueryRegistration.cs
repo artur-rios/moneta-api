@@ -50,6 +50,10 @@ public static class QueryRegistration
         // UC-11.
         services.AddScoped<IQueryHandlerAsync<GetManualPixQuery, ManualPixQueryOutput>, GetManualPixQueryHandler>();
 
+        // UC-24.
+        services.AddScoped<IQueryHandlerAsync<ManualPixPaymentsQuery, ManualPixPaymentsQueryOutput>,
+            ManualPixPaymentsQueryHandler>();
+
         // UC-16.
         services.AddScoped<IQueryHandlerAsync<ListProductsQuery, ProductsQueryOutput>, ListProductsQueryHandler>();
 

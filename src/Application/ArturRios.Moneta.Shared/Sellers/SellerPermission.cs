@@ -18,6 +18,9 @@ public enum SellerPermission
     /// <summary>Turn manual Pix and invoices on or off: Owners (UC-11, UC-12, BR-05).</summary>
     ManageManualPixAndInvoices,
 
+    /// <summary>Confirm or reject manual Pix payments: Owners and Admins (UC-24, BR-05).</summary>
+    ConfirmManualPixPayments,
+
     /// <summary>Create, change and archive products, prices and coupons: Owners and Admins (UC-16 to UC-18, BR-05).</summary>
     ManageCatalogue,
 
