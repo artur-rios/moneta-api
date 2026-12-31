@@ -1,13 +1,18 @@
 using System.Net;
 using ArturRios.Billing.Gateway;
 using ArturRios.Billing.Testing;
+using ArturRios.Moneta.Command.Handlers;
+using ArturRios.Moneta.Command.Output;
 using ArturRios.Moneta.Data.Configuration;
 using ArturRios.Moneta.Domain.Entities;
 using ArturRios.Moneta.Domain.Enums;
+using ArturRios.Moneta.Shared.Messages;
 using ArturRios.Moneta.WebApi.Tests.Support;
+using ArturRios.Output;
 using ArturRios.Util.Test.Attributes;
 using ArturRios.Util.Test.Functional;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ArturRios.Moneta.WebApi.Tests.Controllers;
 
@@ -76,6 +81,63 @@ public class RefundsTests(FunctionalFixture fixture) : SubscriptionShopTest(fixt
         Assert.Equal((HttpStatusCode.Accepted, HttpStatusCode.OK), (asked.StatusCode, notified.StatusCode));
         var refund = Assert.Single(await RefundsAsync(server, payment));
         Assert.Equal((RefundState.Succeeded, "re_later"), (refund.State, refund.CompanyReference));
+    }
+
+    [FunctionalFact]
+    public async Task GivenTheCompanyFailsBeforeTakingTheRefund_WhenAnAdminRefunds_ThenNoRefundIsKeptAndTheyMayTryAgain()
+    {
+        // Given
+        var server = Server();
+        var shop = await SubscribeAsync(server);
+        var token = await MemberAsync(server, shop.Seller, MemberRole.Admin);
+        var payment = await PaymentAsync(server, shop);
+        Company.Script(GatewayOperations.Refund,
+            GatewayResult<GatewayRefund>.Unavailable("down", outcomeUnknown: false));
+
+        // When (AF-03)
+        var refused = await SendAsync(server, HttpMethod.Post, Path(shop, payment), token, new { amount = 400 });
+        var dropped = await RefundsAsync(server, payment);
+        var again = await SendAsync(server, HttpMethod.Post, Path(shop, payment), token, new { amount = 400 });
+
+        // Then
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
+        Assert.Empty(dropped);
+        Assert.Equal(HttpStatusCode.Created, again.StatusCode);
+        var refund = Assert.Single(await RefundsAsync(server, payment));
+        Assert.Equal((400L, RefundState.Succeeded), (refund.Amount, refund.State));
+    }
+
+    [FunctionalFact]
+    public async Task GivenTheCompanyTakesNeitherRefund_WhenOneUnitOfWorkRefundsTwoPayments_ThenNoRefundIsKept()
+    {
+        // Given
+        var server = Server();
+        var first = await SubscribeAsync(server);
+        var second = await SubscribeAsync(server);
+        Company.Script(GatewayOperations.Refund,
+            GatewayResult<GatewayRefund>.Unavailable("down", outcomeUnknown: false));
+        Company.Script(GatewayOperations.Refund,
+            GatewayResult<GatewayRefund>.Unavailable("down", outcomeUnknown: false));
+        var outputs = new List<DataOutput<RefundCommandOutput?>>();
+
+        // When: as the settle-refunds job refunds what is owed, one payment after another on one context (FR-CK-30).
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            var refunds = scope.ServiceProvider.GetRequiredService<Refunds>();
+
+            foreach (var shop in new[] { first, second })
+            {
+                var payment = await refunds.SellerPaymentAsync(shop.Seller.PublicId,
+                    (await PaymentAsync(server, shop)).PublicId, Token);
+                outputs.Add(await refunds.RefundAsync(payment!, null, RefundKind.Automatic, Refund.ByApi, null,
+                    Token));
+            }
+        }
+
+        // Then (AF-03)
+        Assert.All(outputs, x => Assert.Equal([RefundMessages.CompanyUnavailable], x.Errors));
+        Assert.Empty(await RefundsAsync(server, await PaymentAsync(server, first)));
+        Assert.Empty(await RefundsAsync(server, await PaymentAsync(server, second)));
     }
 
     [FunctionalFact]

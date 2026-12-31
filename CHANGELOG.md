@@ -62,6 +62,15 @@ All notable changes to this project are documented here. The format follows
     `Pending` only with the member who answered it) and an index of the manual Pix payments still `Pending`
     (migration `AddManualPixPayments`).
 
+### Fixed
+
+- A refund the company did not act on is dropped, and nothing is refunded (UC-34 AF-03): the refund was never
+  deleted, so the seller's refund (`POST /api/sellers/{sellerId}/payments/{id}/refunds`) and the customer's
+  (`POST /api/customer-area/payments/{id}/refund`) answered `500` instead of `503`, trying again answered `409`
+  while it stayed `Pending`, and the `settle-refunds` job went on asking the company for it, every 5 minutes for 23
+  hours, as for a refund whose answer was lost. The job's own run ended on the first late payment whose company
+  could not be reached (FR-CK-30), leaving the others to a later pass.
+
 ## [0.3.0] - 2026-12-23
 
 ### Security
