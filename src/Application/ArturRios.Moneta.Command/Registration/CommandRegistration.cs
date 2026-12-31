@@ -283,6 +283,13 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<ChangePaymentOrdersCommand, PaymentOrdersCommandOutput>,
             ChangePaymentOrdersCommandHandler>();
 
+        // UC-11.
+        services.AddScoped<IValidator<TurnManualPixOnCommand>, TurnManualPixOnCommandValidator>();
+        services.AddScoped<ICommandHandlerAsync<TurnManualPixOnCommand, ManualPixCommandOutput>,
+            TurnManualPixOnCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<TurnManualPixOffCommand, ManualPixCommandOutput>,
+            TurnManualPixOffCommandHandler>();
+
         return services;
     }
 }

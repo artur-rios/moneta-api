@@ -33,6 +33,8 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
 
     public DbSet<PaymentOrderEntry> PaymentOrderEntries => Set<PaymentOrderEntry>();
 
+    public DbSet<ManualPix> ManualPixes => Set<ManualPix>();
+
     public DbSet<Product> Products => Set<Product>();
 
     public DbSet<Price> Prices => Set<Price>();
@@ -92,6 +94,7 @@ public class AppDbContext(DbContextOptions options) : BaseDbContext(options)
         modelBuilder.Entity<FormerMember>().Configure();
         modelBuilder.Entity<PaymentAccount>().Configure();
         modelBuilder.Entity<PaymentOrderEntry>().Configure();
+        modelBuilder.Entity<ManualPix>().Configure();
         modelBuilder.Entity<Product>().Configure();
         modelBuilder.Entity<Price>().Configure();
         modelBuilder.Entity<Coupon>().Configure();

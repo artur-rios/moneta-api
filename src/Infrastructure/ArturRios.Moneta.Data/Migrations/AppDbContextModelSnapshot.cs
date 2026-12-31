@@ -1027,6 +1027,38 @@ namespace ArturRios.Moneta.Data.Migrations
                     b.ToTable("integration", (string)null);
                 });
 
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.ManualPix", b =>
+                {
+                    b.Property<long>("Id")
+                        .HasColumnType("bigint")
+                        .HasColumnName("seller_id")
+                        .HasColumnOrder(1);
+
+                    b.Property<bool>("On")
+                        .HasColumnType("boolean")
+                        .HasColumnName("on");
+
+                    b.Property<string>("PixKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("pix_key");
+
+                    b.Property<string>("ReceiverCity")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("receiver_city");
+
+                    b.Property<string>("ReceiverName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("receiver_name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_manual_pix");
+
+                    b.ToTable("manual_pix", (string)null);
+                });
+
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.Member", b =>
                 {
                     b.Property<long>("Id")
@@ -2674,6 +2706,18 @@ namespace ArturRios.Moneta.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_integration_seller_seller_id");
+
+                    b.Navigation("Seller");
+                });
+
+            modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.ManualPix", b =>
+                {
+                    b.HasOne("ArturRios.Moneta.Domain.Entities.Seller", "Seller")
+                        .WithOne()
+                        .HasForeignKey("ArturRios.Moneta.Domain.Entities.ManualPix", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_manual_pix_seller_seller_id");
 
                     b.Navigation("Seller");
                 });
