@@ -8,9 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- Turning manual Pix on and off (UC-11, FR-PA-14, moneta-docs#12), for a seller's Owners: an Admin or a Viewer is
-  answered `403`, and so is anyone while the seller is suspended. Nothing offers manual Pix on a checkout yet
-  (UC-24).
+- Turning manual Pix on and off (UC-11, FR-PA-14, moneta-docs#12), for a seller's Owners: an Admin or a Viewer may
+  read it and is answered `403` to a change, and so is anyone while the seller is suspended. Nothing offers manual
+  Pix on a checkout yet (UC-24).
+  - `GET /api/sellers/{sellerId}/manual-pix`, for any member, of a suspended seller too, answers `on`, `pixKey`,
+    `receiverName` and `receiverCity`; a seller that never turned it on is off, with the other three `null`.
   - `PUT /api/sellers/{sellerId}/manual-pix` with `pixKey`, `receiverName` and `receiverCity` turns it on, or
     changes them while it is on, and answers the setting as kept. The key is a CPF or a CNPJ with valid check digits,
     an email of at most 77 characters, a phone with its plus sign and country (`+5511987654321`) or a random key (a

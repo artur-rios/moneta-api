@@ -305,6 +305,102 @@ public class ManualPixControllerTests(FunctionalFixture fixture) : FunctionalTes
         Assert.Empty(await RowsAsync(server, seller));
     }
 
+    private Task<HttpResponseMessage> GetAsync(WebApiHost<Program> server, Seller seller) =>
+        server.Client.SendAsync(Request(HttpMethod.Get, seller), Token);
+
+    [FunctionalTheory]
+    [InlineData(MemberRole.Owner)]
+    [InlineData(MemberRole.Admin)]
+    [InlineData(MemberRole.Viewer)]
+    public async Task GivenASellerThatNeverHadManualPix_WhenAnyMemberReadsIt_ThenItIsAnsweredOffWithNothing(
+        MemberRole role)
+    {
+        // Given
+        var server = StartServer();
+        var seller = await SellerAsync(server, role);
+
+        // When
+        var response = await GetAsync(server, seller);
+
+        // Then
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var envelope = await JsonAsync(response);
+        var data = envelope.GetProperty("data");
+        Assert.False(data.GetProperty("on").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, data.GetProperty("pixKey").ValueKind);
+        Assert.Equal(JsonValueKind.Null, data.GetProperty("receiverName").ValueKind);
+        Assert.Equal(JsonValueKind.Null, data.GetProperty("receiverCity").ValueKind);
+        Assert.Equal(ManualPixMessages.Retrieved, envelope.GetProperty("messages")[0].GetString());
+        Assert.Empty(await RowsAsync(server, seller));
+    }
+
+    [FunctionalFact]
+    public async Task GivenManualPixTurnedOnAndThenOff_WhenTheOwnerReadsItEachTime_ThenItIsAnsweredAsItIs()
+    {
+        // Given
+        var server = StartServer();
+        var seller = await SellerAsync(server);
+        Assert.Equal(HttpStatusCode.OK, (await PutAsync(server, seller)).StatusCode);
+
+        // When
+        var on = (await JsonAsync(await GetAsync(server, seller))).GetProperty("data");
+        Assert.Equal(HttpStatusCode.OK, (await DeleteAsync(server, seller)).StatusCode);
+        var off = (await JsonAsync(await GetAsync(server, seller))).GetProperty("data");
+
+        // Then
+        Assert.True(on.GetProperty("on").GetBoolean());
+        Assert.Equal("52998224725", on.GetProperty("pixKey").GetString());
+        Assert.Equal("Ada Lovelace", on.GetProperty("receiverName").GetString());
+        Assert.Equal("Sao Paulo", on.GetProperty("receiverCity").GetString());
+        Assert.False(off.GetProperty("on").GetBoolean());
+        Assert.Equal("52998224725", off.GetProperty("pixKey").GetString());
+        Assert.Equal("Ada Lovelace", off.GetProperty("receiverName").GetString());
+        Assert.Equal("Sao Paulo", off.GetProperty("receiverCity").GetString());
+    }
+
+    [FunctionalFact]
+    public async Task GivenASuspendedSellerWithManualPixOn_WhenAViewerReadsIt_ThenItIsAnswered()
+    {
+        // Given
+        var server = StartServer();
+        var seller = await SellerAsync(server, MemberRole.Viewer, SellerState.Suspended);
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tracked = await context.Sellers.SingleAsync(x => x.Id == seller.Id, Token);
+            context.ManualPixes.Add(ManualPix.TurnOnFor(tracked, "loja@example.com", "Ada Lovelace", "Recife",
+                Guid.NewGuid(), DateTimeOffset.UtcNow));
+            await context.SaveChangesAsync(Token);
+        }
+
+        // When
+        var response = await GetAsync(server, seller);
+
+        // Then (a suspended seller is read, not changed)
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var data = (await JsonAsync(response)).GetProperty("data");
+        Assert.True(data.GetProperty("on").GetBoolean());
+        Assert.Equal("loja@example.com", data.GetProperty("pixKey").GetString());
+    }
+
+    [FunctionalFact]
+    public async Task GivenAnotherSellersOwnerOrNoToken_WhenASellersManualPixIsRead_ThenItIsNotFoundOrUnauthorized()
+    {
+        // Given
+        var server = StartServer();
+        var seller = await SellerAsync(server, person: Guid.NewGuid());
+        await SellerAsync(server);
+
+        // When
+        var stranger = await GetAsync(server, seller);
+        var anonymous = await server.Client.GetAsync($"/api/sellers/{seller.PublicId}/manual-pix", Token);
+
+        // Then
+        Assert.Equal(HttpStatusCode.NotFound, stranger.StatusCode);
+        Assert.Equal([SellerAccessMessages.NotFound], Errors(await JsonAsync(stranger)));
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+    }
+
     [FunctionalFact]
     public async Task GivenNoToken_WhenManualPixIsTurnedOn_ThenItIsUnauthorized()
     {

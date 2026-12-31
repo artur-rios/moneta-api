@@ -1,6 +1,9 @@
 using ArturRios.Mediator.Command;
+using ArturRios.Mediator.Query;
 using ArturRios.Moneta.Command.Input;
 using ArturRios.Moneta.Command.Output;
+using ArturRios.Moneta.Query.Input;
+using ArturRios.Moneta.Query.Output;
 using ArturRios.Moneta.Shared.Messages;
 using ArturRios.Moneta.WebApi.Security;
 using ArturRios.Output;
@@ -13,13 +16,27 @@ namespace ArturRios.Moneta.WebApi.Controllers;
 
 /// <summary>
 ///     A seller's manual Pix (UC-11): the last resort a checkout in BRL offers when no Pix payment account is available,
-///     paid to the seller's own Pix key and confirmed by hand. Turned on and off by the seller's Owners.
+///     paid to the seller's own Pix key and confirmed by hand. Read by any member; turned on and off by the seller's
+///     Owners.
 /// </summary>
 [Route("api/sellers/{sellerId:guid}/manual-pix")]
 [RoleRequirement((int)CallerKind.Member, (int)CallerKind.PlatformAdmin)]
-public class ManualPixController(CommandMediator commandMediator) : Controller
+public class ManualPixController(CommandMediator commandMediator, QueryMediator queryMediator) : Controller
 {
     private Guid Caller => HttpContext.GetUser<MonetaCaller>()!.Id;
+
+    /// <summary>
+    ///     Whether manual Pix is on, and the key, name and city it has, which it keeps while off. A seller that never
+    ///     turned it on is off, with none of the three. Any member, of a suspended seller too.
+    /// </summary>
+    [HttpGet]
+    [ProducesResponseType<DataOutput<ManualPixQueryOutput>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<DataOutput<ManualPixQueryOutput>>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DataOutput<ManualPixQueryOutput>>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DataOutput<ManualPixQueryOutput?>>> Get(Guid sellerId) =>
+        (await queryMediator.ExecuteQueryAsync<GetManualPixQuery, ManualPixQueryOutput>(
+            new GetManualPixQuery { SellerId = sellerId, IdentityId = Caller }, HttpContext.RequestAborted))
+        .ToActionResult(statusMap: ManualPixMessageMap.StatusCodes);
 
     /// <summary>
     ///     Turns manual Pix on with the seller's Pix key and the receiver's name and city, or changes them while it is on.

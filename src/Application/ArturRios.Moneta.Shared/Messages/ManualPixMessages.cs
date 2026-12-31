@@ -5,6 +5,7 @@ namespace ArturRios.Moneta.Shared.Messages;
 /// <summary>A seller's manual Pix (UC-11).</summary>
 public static class ManualPixMessages
 {
+    public const string Retrieved = "Manual Pix retrieved.";
     public const string TurnedOn = "Manual Pix turned on.";
     public const string TurnedOff = "Manual Pix turned off.";
 
@@ -28,6 +29,7 @@ public static class ManualPixMessageMap
     public static readonly IReadOnlyDictionary<string, int> StatusCodes = DataAccessMessageMap.CombinedWith(
         new Dictionary<string, int>(SellerAccessMessages.StatusCodes)
         {
+            [ManualPixMessages.Retrieved] = HttpStatusCodes.Ok,
             [ManualPixMessages.TurnedOn] = HttpStatusCodes.Ok,
             [ManualPixMessages.TurnedOff] = HttpStatusCodes.Ok,
             [ManualPixMessages.PixKeyRequired] = HttpStatusCodes.BadRequest,
