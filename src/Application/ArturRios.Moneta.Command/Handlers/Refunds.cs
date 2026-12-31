@@ -247,10 +247,15 @@ public sealed class Refunds(
         return answer;
     }
 
+    /// <summary>
+    ///     AF-03: deleted, and only then taken out of its payment's refunds. Taken out first, a refund the context
+    ///     tracks is a required relationship severed, which Entity Framework refuses as soon as it detects changes, as
+    ///     the repository does before it marks the refund deleted: the delete failed and the refund stayed Pending.
+    /// </summary>
     private async Task DropAsync(Refund refund)
     {
-        refund.Payment.Refunds.Remove(refund);
         await refunds.DeleteAsync(refund, CancellationToken.None);
+        refund.Payment.Refunds.Remove(refund);
     }
 
     /// <summary>The refund saved with its app event, and on success its email to the customer (FR-EV-05, FR-EM-09).</summary>
