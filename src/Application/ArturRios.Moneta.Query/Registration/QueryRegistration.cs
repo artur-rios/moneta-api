@@ -47,6 +47,9 @@ public static class QueryRegistration
         services.AddScoped<IQueryHandlerAsync<ListPaymentOrdersQuery, PaymentOrdersQueryOutput>,
             ListPaymentOrdersQueryHandler>();
 
+        // UC-11.
+        services.AddScoped<IQueryHandlerAsync<GetManualPixQuery, ManualPixQueryOutput>, GetManualPixQueryHandler>();
+
         // UC-16.
         services.AddScoped<IQueryHandlerAsync<ListProductsQuery, ProductsQueryOutput>, ListProductsQueryHandler>();
 

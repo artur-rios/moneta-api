@@ -74,6 +74,38 @@ public class SellerAccessTests
         Assert.Equal(allowed ? [] : [SellerAccessMessages.RoleForbids], result.Errors);
     }
 
+    [UnitTheory]
+    [InlineData(MemberRole.Owner, true)]
+    [InlineData(MemberRole.Admin, false)]
+    [InlineData(MemberRole.Viewer, false)]
+    public async Task GivenARole_WhenManualPixOrInvoicesAreTurnedOnOrOff_ThenOnlyAnOwnerMay(MemberRole role,
+        bool allowed)
+    {
+        // Given
+        var seller = await MemberAsync(role);
+
+        // When
+        var result = await CheckAsync(seller.PublicId, SellerPermission.ManageManualPixAndInvoices);
+
+        // Then
+        Assert.Equal(allowed, result.Allowed);
+        Assert.Equal(allowed ? [] : [SellerAccessMessages.RoleForbids], result.Errors);
+    }
+
+    [UnitFact]
+    public async Task GivenAnOwnerOfASuspendedSeller_WhenManualPixIsTurnedOnOrOff_ThenTheSellerIsReadOnly()
+    {
+        // Given
+        var seller = await MemberAsync(MemberRole.Owner, SellerState.Suspended);
+
+        // When
+        var result = await CheckAsync(seller.PublicId, SellerPermission.ManageManualPixAndInvoices);
+
+        // Then
+        Assert.False(result.Allowed);
+        Assert.Equal([SellerAccessMessages.Suspended], result.Errors);
+    }
+
     [UnitFact]
     public async Task GivenAnOwnerOfASuspendedSeller_WhenMembersAreManaged_ThenTheSellerIsReadOnly()
     {

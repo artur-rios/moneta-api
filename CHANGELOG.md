@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Turning manual Pix on and off (UC-11, FR-PA-14, moneta-docs#12), for a seller's Owners: an Admin or a Viewer may
+  read it and is answered `403` to a change, and so is anyone while the seller is suspended. Nothing offers manual
+  Pix on a checkout yet (UC-24).
+  - `GET /api/sellers/{sellerId}/manual-pix`, for any member, of a suspended seller too, answers `on`, `pixKey`,
+    `receiverName` and `receiverCity`; a seller that never turned it on is off, with the other three `null`.
+  - `PUT /api/sellers/{sellerId}/manual-pix` with `pixKey`, `receiverName` and `receiverCity` turns it on, or
+    changes them while it is on, and answers the setting as kept. The key is a CPF or a CNPJ with valid check digits,
+    an email of at most 77 characters, a phone with its plus sign and country (`+5511987654321`) or a random key (a
+    UUID with its dashes); it is taken with or without punctuation and kept without it, an email and a random key in
+    lower case. `400` names each field that is missing or invalid: the key, the name (at most 25 characters) and the
+    city (at most 15), which is what a BR Code carries of them.
+  - `DELETE /api/sellers/{sellerId}/manual-pix` turns it off and keeps the key, the name and the city. Off already,
+    or never turned on, it answers the setting as it is and changes nothing.
+  - Each change is kept in the change history as a `PaymentAccount` change of the seller, with `manualPix` before
+    and after.
+  - A new table, `manual_pix`, one row per seller at most (migration `AddManualPix`).
+
 ## [0.3.0] - 2026-12-23
 
 ### Security
