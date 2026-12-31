@@ -377,8 +377,11 @@ public class PrepareCardEntryCommandHandler(CheckoutPages pages, CheckoutPayment
     }
 }
 
-/// <summary>UC-20 steps 6 to 13.</summary>
-public class PayCheckoutCommandHandler(CheckoutPages pages, CheckoutPayments payments)
+/// <summary>
+///     UC-20 steps 6 to 13, by card; UC-24 step 3, by manual Pix. Whatever the method, the seller must be active
+///     (FR-PL-12), the checkout payable with the customer's details, and the email proven (FR-CK-37).
+/// </summary>
+public class PayCheckoutCommandHandler(CheckoutPages pages, CheckoutPayments payments, ManualPixPayments manualPix)
     : ICommandHandlerAsync<PayCheckoutCommand, CheckoutPageCommandOutput>
 {
     public async Task<DataOutput<CheckoutPageCommandOutput?>> HandleAsync(PayCheckoutCommand command,
@@ -413,7 +416,12 @@ public class PayCheckoutCommandHandler(CheckoutPages pages, CheckoutPayments pay
             return output.WithError(CheckoutPageMessages.EmailCodeRequired);
         }
 
-        var outcome = await payments.PayAsync(checkout, command.EntryToken, cancellationToken);
+        var outcome = command.Method switch
+        {
+            null or PaymentKind.Card => await payments.PayAsync(checkout, command.EntryToken, cancellationToken),
+            PaymentKind.ManualPix => await manualPix.StartAsync(checkout, cancellationToken),
+            _ => CardOutcome.Failed(CheckoutPageMessages.MethodNotOffered)
+        };
 
         return await CheckoutPageSteps.AnswerAsync(pages,
             await pages.FindAsync(command.CheckoutId, CancellationToken.None) ?? checkout, outcome, null,

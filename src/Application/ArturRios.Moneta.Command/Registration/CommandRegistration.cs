@@ -290,6 +290,13 @@ public static class CommandRegistration
         services.AddScoped<ICommandHandlerAsync<TurnManualPixOffCommand, ManualPixCommandOutput>,
             TurnManualPixOffCommandHandler>();
 
+        // UC-24.
+        services.AddScoped<ManualPixPayments>();
+        services.AddScoped<ICommandHandlerAsync<ConfirmManualPixPaymentCommand, ManualPixPaymentCommandOutput>,
+            ConfirmManualPixPaymentCommandHandler>();
+        services.AddScoped<ICommandHandlerAsync<RejectManualPixPaymentCommand, ManualPixPaymentCommandOutput>,
+            RejectManualPixPaymentCommandHandler>();
+
         return services;
     }
 }

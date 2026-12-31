@@ -1471,7 +1471,17 @@ namespace ArturRios.Moneta.Data.Migrations
                         .HasDatabaseName("ix_payment_bill_id_pending_by_customer")
                         .HasFilter("attempt = 0 AND state = 'Pending'");
 
-                    b.ToTable("payment", (string)null);
+                    b.HasIndex(new[] { "BillId" }, "ix_payment_bill_id_pending_manual_pix")
+                        .IsUnique()
+                        .HasDatabaseName("ix_payment_bill_id_pending_manual_pix")
+                        .HasFilter("method = 'ManualPix' AND state = 'Pending'");
+
+                    b.ToTable("payment", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_payment_manual_pix_account", "method <> 'ManualPix' OR payment_account_id IS NULL");
+
+                            t.HasCheckConstraint("ck_payment_manual_pix_member", "method <> 'ManualPix' OR state = 'Pending' OR confirmed_by IS NOT NULL");
+                        });
                 });
 
             modelBuilder.Entity("ArturRios.Moneta.Domain.Entities.PaymentAccount", b =>

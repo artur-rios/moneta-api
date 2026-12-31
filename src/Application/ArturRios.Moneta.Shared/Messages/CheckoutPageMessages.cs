@@ -21,6 +21,15 @@ public static class CheckoutPageMessages
     /// <summary>Step 8 (FR-CK-12).</summary>
     public const string NeedsCustomer = "Your bank asks you to confirm the payment.";
 
+    /// <summary>UC-24 steps 3 and 4: a manual Pix payment waits for the customer to pay and the seller to confirm.</summary>
+    public const string ManualPixWaiting = "Pay with Pix from your bank's app; the seller confirms the payment.";
+
+    /// <summary>UC-24 AF-01 (FR-CK-19).</summary>
+    public const string ManualPixNotOffered = "Pix is not offered for this checkout.";
+
+    /// <summary>A method of §5.7 that no release takes yet: Pix through a company, Pix Automático, PayPal.</summary>
+    public const string MethodNotOffered = "This payment method is not offered.";
+
     /// <summary>AF-08 (FR-CK-13).</summary>
     public const string Declined = "The card was declined. Try another card.";
 
@@ -91,6 +100,9 @@ public static class CheckoutPageMessageMap
         [CheckoutPageMessages.NotFound] = 404,
         [CheckoutPageMessages.Processing] = 202,
         [CheckoutPageMessages.NeedsCustomer] = 202,
+        [CheckoutPageMessages.ManualPixWaiting] = 202,
+        [CheckoutPageMessages.ManualPixNotOffered] = 409,
+        [CheckoutPageMessages.MethodNotOffered] = 409,
         [CheckoutPageMessages.Declined] = 402,
         [CheckoutPageMessages.CardCurrencyMismatch] = 402,
         [CheckoutPageMessages.CardUnavailable] = 503,

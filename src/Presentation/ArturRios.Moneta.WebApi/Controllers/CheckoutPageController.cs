@@ -114,10 +114,15 @@ public class CheckoutPageController(CommandMediator commandMediator, QueryMediat
         Run<PrepareCardEntryCommand>(id, new PrepareCardEntryCommand());
 
     /// <summary>
-    ///     Pays with the card the fields gave. 200 when paid; 202 while the bank asks the customer to confirm (with the
-    ///     step for the widget) or the company has not settled; 402 when the card was declined, or a card issued in
-    ///     Brazil was used on a USD checkout; 503 when the company did not act. A declined checkout may be tried again
-    ///     with new card fields until it expires.
+    ///     Pays with the card the fields gave, or, with <c>method</c> set to <c>ManualPix</c>, starts a manual Pix payment.
+    ///     By card: 200 when paid; 202 while the bank asks the customer to confirm (with the step for the widget) or
+    ///     the company has not settled; 402 when the card was declined, or a card issued in Brazil was used on a USD
+    ///     checkout; 503 when the company did not act. A declined checkout may be tried again with new card fields
+    ///     until it expires. By manual Pix: 202, and <c>checkout.manualPix</c> has the Pix code to show as a QR code
+    ///     and as text to copy; the checkout is Processing until a member of the seller confirms the payment (Paid) or
+    ///     rejects it (Failed, with the failure code <c>manual_pix_rejected</c>, and it may be paid again). 409 when
+    ///     <c>checkout.manualPixOffered</c> is false, or for a method that is not taken yet; 403 when the seller cannot
+    ///     take payments.
     /// </summary>
     [HttpPost("payments")]
     [ProducesResponseType<DataOutput<CheckoutPageCommandOutput>>(StatusCodes.Status200OK)]

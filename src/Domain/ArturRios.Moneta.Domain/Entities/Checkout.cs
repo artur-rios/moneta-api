@@ -312,6 +312,34 @@ public class Checkout : VersionedEntity<long>
         ConfirmationId = confirmationId;
     }
 
+    /// <summary>
+    ///     UC-24 step 3: the customer was shown the seller's BR Code and pays from their bank's app; a member confirms
+    ///     the payment by hand. The checkout waits as it does on any bank step (FR-CK-21), so it expires and is canceled
+    ///     as one does (UC-25), at no account, under the payment's <paramref name="key" /> and the code's
+    ///     <paramref name="reference" />.
+    /// </summary>
+    public void AwaitManualPix(Guid key, string reference)
+    {
+        PaymentAccount = null;
+        PaymentAccountId = null;
+        AttemptKey = key;
+        Confirming(reference);
+    }
+
+    /// <summary>Whether the checkout waits for a manual Pix payment to be confirmed or rejected (FR-CK-20).</summary>
+    public bool AwaitsManualPix => State == CheckoutState.Processing && ConfirmationId is not null &&
+                                   PaymentAccount is null && PaymentAccountId is null;
+
+    /// <summary>FR-CK-25: a plan's trial, which a customer has once per product.</summary>
+    public bool TrialAvailableTo(Customer? customer) =>
+        Price.Product.Kind == ProductKind.Plan && Price.TrialDays > 0 && customer?.HadTrialOf(Price.Product.Id) != true;
+
+    /// <summary>
+    ///     Whether paying takes money now: there is a total, and no trial <paramref name="customer" /> can still have.
+    ///     Only then is there an amount for a manual Pix payment to carry (FR-CK-19).
+    /// </summary>
+    public bool ChargesNow(Customer? customer) => Total > 0 && !TrialAvailableTo(customer);
+
     /// <summary>Whether <paramref name="account" /> already failed this checkout (FR-CK-10).</summary>
     public bool FailedAt(PaymentAccount account) => FailedAccountIds.Contains(account.Id);
 

@@ -138,7 +138,15 @@ internal static class BillingDbMap
 
     public static void Configure(this EntityTypeBuilder<Payment> payment)
     {
-        payment.ToTable("payment");
+        // UC-24: a manual Pix payment is taken at no payment account, and leaves Pending only by a member's answer
+        // (FR-CK-20).
+        payment.ToTable("payment", table =>
+        {
+            table.HasCheckConstraint("ck_payment_manual_pix_account",
+                "method <> 'ManualPix' OR payment_account_id IS NULL");
+            table.HasCheckConstraint("ck_payment_manual_pix_member",
+                "method <> 'ManualPix' OR state = 'Pending' OR confirmed_by IS NOT NULL");
+        });
         payment.HasKey(x => x.Id);
         payment.Property(x => x.PublicId).IsRequired();
         payment.HasIndex(x => x.PublicId).IsUnique();
@@ -171,6 +179,13 @@ internal static class BillingDbMap
             .HasFilter("attempt = 0 AND state = 'Pending'").HasDatabaseName("ix_payment_bill_id_pending_by_customer");
         payment.HasIndex(x => new { x.PaymentAccountId, x.CompanyReference }).IsUnique()
             .HasFilter("company_reference IS NOT NULL");
+
+        // UC-24: the manual Pix payments waiting for a member's answer, which the seller area lists; one per bill.
+        payment.HasIndex(x => x.BillId, "ix_payment_bill_id_pending_manual_pix").IsUnique()
+            .HasFilter("method = 'ManualPix' AND state = 'Pending'")
+            .HasDatabaseName("ix_payment_bill_id_pending_manual_pix");
+        payment.Ignore(x => x.IsManualPix);
+        payment.Ignore(x => x.ReturnOutsideMoneta);
         payment.Ignore(x => x.Refundable);
         payment.Ignore(x => x.HasOpenDispute);
     }

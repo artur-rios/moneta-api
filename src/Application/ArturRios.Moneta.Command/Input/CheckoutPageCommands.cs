@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using ArturRios.Mediator.Command;
+using ArturRios.Moneta.Domain.Enums;
 
 namespace ArturRios.Moneta.Command.Input;
 
@@ -43,10 +44,18 @@ public class RemoveCheckoutCouponCommand : CheckoutPageCommand;
 /// <summary><c>POST /api/checkouts/{id}/card-entry</c> (UC-20 step 5, FR-CK-11).</summary>
 public class PrepareCardEntryCommand : CheckoutPageCommand;
 
-/// <summary><c>POST /api/checkouts/{id}/payments</c> (UC-20 steps 6 to 13).</summary>
+/// <summary>
+///     <c>POST /api/checkouts/{id}/payments</c>: by card (UC-20 steps 6 to 13), or by manual Pix (UC-24 step 3).
+/// </summary>
 public class PayCheckoutCommand : CheckoutPageCommand
 {
-    /// <summary>What the company's card fields gave; none for a free one-off product.</summary>
+    /// <summary>
+    ///     How the customer pays: <c>Card</c>, which is also what leaving it out means, or <c>ManualPix</c>, when the
+    ///     page shows <c>manualPixOffered</c>. The other methods are not taken yet.
+    /// </summary>
+    public PaymentKind? Method { get; set; }
+
+    /// <summary>What the company's card fields gave; none for a free one-off product, or for manual Pix.</summary>
     public string? EntryToken { get; set; }
 }
 
